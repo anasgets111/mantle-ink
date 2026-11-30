@@ -7,3 +7,7 @@ built; this file says what was chosen and why.
 | --- | --- | --- | --- |
 | 2026-11-30 | Tray and app icons | The bottom row of `rigs/icons`' grid: the theme's `-symbolic` icon in paper colour when it exists, else the colour icon through `oneink.frag` in "cut" mode | Clean white line art; the symbolic arrows and folder keep the set consistent. Rejected: the thin glyph row (loses detail at that size) and the grey filled tones (muddy beside outlines) |
 | 2026-11-30 | Wallpaper as paper | The `pen` preset, not `wash` | Edges stay readable (the neon corridor, the illustration); wash goes muddy on the night photo. To fix before showing it: a bright picture almost vanishes by day, and a busy one turns to noise in both modes |
+| 2026-11-30 | Toggle | A, the ink well: a pen ring that floods with paper when on (`rigs/controls`) | Reads instantly; the same idea as the volume drop |
+| 2026-11-30 | Slider | A, a pen track with the value as a solid tapered stroke and a blot at its end | Continuous suits brightness and volume better than 10 % steps |
+| 2026-11-30 | Buttons | Italic text buttons for most actions; paper blots for the key action, vermilion when destructive | Italic everywhere hides the real actions; blots everywhere get heavy |
+| 2026-11-30 | List rows | A, hairline pen rules with a margin drop marking the selection; drop the rules if they feel busy once running | The drop echoes the workspace drop |
