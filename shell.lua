@@ -376,9 +376,11 @@ action("world", function()
         rescue = (r and r.is_rescue) and (r.error_log or "rescue") or nil }
 end)
 
+-- The stage sits on the top layer: niri draws a fullscreen window over it (rigs/layer), so the ink
+-- steps aside for a fullscreen video by itself; niri reports no fullscreen state to ask about.
 local stage = panel {
     id = "stage",
-    layer = "overlay",
+    layer = "top",
     anchor = { top = true, bottom = true, left = true, right = true },
     exclusive_zone = "ignore",
     keyboard_interactivity = pop:map(function(p) return p ~= "" and "exclusive" or "none" end),
