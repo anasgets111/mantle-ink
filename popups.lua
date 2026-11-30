@@ -648,8 +648,8 @@ local TEARDROP = { { op = "M", points = { 58, 0 } }, { op = "C", points = { 66, 
     { op = "C", points = { 116, 170, 90, 196, 58, 196 } }, { op = "C", points = { 26, 196, 0, 170, 0, 138 } },
     { op = "C", points = { 0, 86, 50, 30, 58, 0 } }, { op = "Z", points = {} } }
 
--- `S`: open, volume, net, battery (signals), set_volume (function), quiet and press (states), ink
--- (the ink colour). Returns the lettering, the hit areas and the key handler.
+-- `S`: open, volume, net, net_name, battery (signals), set_volume (function), quiet and press
+-- (states), ink (the ink colour). Returns the lettering, the hit areas and the key handler.
 function P.qs(c, S)
     local w, h = c.w, c.h
     local r = DROP.d / 2
@@ -680,7 +680,7 @@ function P.qs(c, S)
         P.label("Settings", 180, 62, 30, { italic = true, width = 200 }), -- the drop is the volume
         rect { width = w - 216, height = 1.4, background = PAPER, opacity = 0.22, translate = { x = 180, y = 96 } },
         rect { width = 40, height = 30, translate = { x = 180, y = 121 }, children = { Lt.wifi(S.net) } },
-        P.label("Linden", 230, 136, 22, { width = 150 }),
+        P.label(S.net_name, 230, 136, 22, { width = 150 }),
         rect { width = 40, height = 30, translate = { x = 180, y = 169 }, children = { Lt.battery(S.battery) } },
         P.label(S.battery:map(function(b) return string.format("%d %%", math.floor(b * 100 + 0.5)) end), 230, 184, 22, { width = 150 }),
         P.label("Quiet hours", 180, 240, 22, { width = 140, opacity = 0.9 }),

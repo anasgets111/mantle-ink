@@ -31,6 +31,10 @@ M.volume = mantle.audio:map(function(a)
     return (d and d.volume and not d.muted) and math.min(1, d.volume / 100) or 0
 end, 0)
 M.battery = mantle.battery:map(function(b) return b.present and b.percent / 100 or 1 end, 1)
+-- The network's name as quick settings shows it: the SSID, "Ethernet" when wired, else "Offline".
+M.net_name = mantle.network:map(function(n)
+    return n.connected and (n.ssid or "Connected") or "Offline"
+end, "")
 -- 0 offline, 3 wired or a strong signal, else 1 or 2 by strength.
 M.net = mantle.network:map(function(n)
     if not n.connected then return 0 end

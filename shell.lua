@@ -273,7 +273,7 @@ pop:on_change(function(cur) if cur == "launch" then launch_reset() end end)
 
 -- Quick settings, from the status glyphs.
 local qs = {
-    open = pop:map(function(p) return p == "qs" end), volume = F.volume, net = F.net, battery = F.battery,
+    open = pop:map(function(p) return p == "qs" end), volume = F.volume, net = F.net, net_name = F.net_name, battery = F.battery,
     set_volume = F.set_volume, quiet = state("quiet", false), press = press, ink = S.ink,
 }
 local QS = G.card(REST_EDGE, AN.qs[1], AN.qs[2], P.QS_W, P.QS_H, W, H, 0.8)
