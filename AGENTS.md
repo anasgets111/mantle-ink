@@ -25,11 +25,21 @@ lists the features the owner picked; build nothing else without asking.
 
 ## Rules
 
-- Test in a bed (`tools/nest.sh`), never on the real desktop unless the owner asks. The owner's own
-  shell runs there: never stop, restart or `mantle stop` it.
+- Test in a bed (`tools/nest.sh`), never on the real desktop unless the owner asks. The owner's
+  desktop runs Ink live (below): never stop, restart or `mantle stop` it; only the lead does.
 - Stop every bed and unit you start; `tools/nest.sh list` is empty when you finish. Wrap `grim`,
   `niri msg` and `mantle` calls against a bed in `timeout`.
 - Never call `mantle.lock:lock()`, except live with the owner.
+- Session features reach the real machine even from a bed:
+  - A config that declares a `lock` holds a logind sleep delay inhibitor from its start, and any
+    suspend (a lid close, a power menu) locks first. A bed's config declares none; the live copy
+    gets one only in a session with the owner.
+  - The first read of `mantle.polkit` registers Mantle as the authentication agent for the owner's
+    real session, taking prompts from the desktop's agent. Read it only in a session with the owner.
+  - An idle chain's lock and suspend act on the real machine, and a bed's seat sits idle. Build the
+    chain with those actions stubbed; the real ones go live only with the owner.
+- Colours come from `shell/lib/palette.lua`, as signals by role (paper, fill, body, pen, verm), so
+  night paper is one switch. No colour literal anywhere else in `shell/`.
 - In a bed the system bus is real. Reading is fine; actions that change this machine (Wi-Fi,
   Bluetooth, volume, brightness, radios, updates, idle inhibitors, power) need the owner.
 - Never run `dbus-run-session` without `--config-file=tools/nest-bus.conf`: a private bus with
@@ -42,6 +52,25 @@ lists the features the owner picked; build nothing else without asking.
 - No git remote; never create or push to a GitHub repo.
 - One commit per coherent change, its message saying what and why. Agents working in parallel
   don't commit; the lead reviews and commits.
+
+## The live copy
+
+The owner's desktop runs Ink from `<live checkout>`, a worktree of this repo on branch
+`live`, as the user unit `ink-shell`. Nobody edits files there. The lead promotes `main` to it with
+`git -C <live checkout> merge --ff-only main`, and the running shell reloads itself.
+
+A promotion needs more than `mantle check`: one bad list key freezes a whole surface while every
+command still exits 0 (`ENGINE.md`). Before each one:
+
+1. `mantle -c shell check`.
+2. The new shell in a bed: `mantle -c <cfg> call world` shows no `error` and no `rescue`.
+3. Flip a state (`mantle -c <cfg> set ...`) and see a grab change.
+4. `mantle -c <cfg> log` shows nothing new beyond the known warnings.
+
+Agents working in parallel on `shell/` each get a worktree, `../NAME` on
+branch `NAME`. They run the main checkout's bed script by its absolute path,
+`tools/nest.sh`, from their own worktree: the bed state lives in the main
+checkout's `build/nest`, and configs resolve from the current directory.
 
 ## Checks
 
