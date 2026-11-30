@@ -1,0 +1,57 @@
+# Scope
+
+What Ink does, as the owner picked it on 2026-11-30, one feature at a time. Anything not listed is
+out until the owner asks for it.
+
+## The stroke
+
+| Feature | Picked |
+| --- | --- |
+| Edges | All three: top, the left rail, the bottom dock, with the moves between them |
+| Workspaces | One drop per real workspace, with states (has windows, urgent). The drops must stop taking window space |
+| Screens | One screen; a setting chooses which |
+| Apps | Pinned and running apps, on the stroke at any edge |
+| Tray | Icons turned into one ink; their menus as ink popups |
+| Keyboard | Layout and Caps Lock |
+| Privacy | Marks while the camera, microphone or screen sharing is in use |
+| Updates | A count, a card listing them, install from the card |
+| Weather | On the stroke (a city the owner sets; no IP lookup) |
+| Recording | A mark while recording |
+
+## Cards and popups
+
+| Feature | Picked |
+| --- | --- |
+| Launcher | Full featured; learn from the owner's current launcher logic (`~/.config/mantle/modules/global/launcher*.lua`) |
+| Notifications | Full: a stack, actions, inline reply, history, do-not-disturb, per-app mute |
+| OSD | Volume, brightness, keyboard layout |
+| Media | A card with cover art (fetched with curl) |
+| Wi-Fi | Full: list, join with a password, forget, on/off, VPN |
+| Bluetooth | Full: on/off, connect, scan, pair with PIN prompts |
+| Audio | Full: mute, output and mic choice, mic volume, per-app volume |
+| Quick settings | Brightness, airplane mode, keyboard backlight |
+| System stats | A card |
+| Phone | KDE Connect card |
+| Calendar | As in the film |
+| Screenshots and recording | Screen or region; a recording toggle |
+
+## Session
+
+| Feature | Picked |
+| --- | --- |
+| Lock screen | Full: clock, date, password field, feedback, locks before suspend. Tested live with the owner only |
+| Idle | Dim, lock, suspend, and a keep-awake switch |
+| Polkit | An ink password prompt |
+| Power menu | Lock, log out, suspend, reboot, power off; reboot and power off ask to confirm |
+
+## Look
+
+| Feature | Picked |
+| --- | --- |
+| Night paper | Follows the system's dark mode; plain fades under reduced motion |
+| Background | A chosen wallpaper redrawn as ink on paper by a shader |
+| Settings | An ink settings window beside `settings.lua` (saving the file still works) |
+
+## Out
+
+Clipboard history, night light, a login screen, power profiles.
