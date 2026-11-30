@@ -17,6 +17,7 @@ out until the owner asks for it.
 | Updates | A count, a card listing them, install from the card |
 | Weather | On the stroke (a city the owner sets; no IP lookup) |
 | Recording | A mark while recording |
+| Tooltips | A small ink drip naming what is under the pointer (asked for 2026-11-30) |
 
 ## Cards and popups
 
