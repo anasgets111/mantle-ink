@@ -108,6 +108,7 @@ local function centred(content, x, y, size, italic, rotate, scale, opts)
         rotate = rotate or 0, origin = { x = 0.5, y = 0.5 }, scale = scale or 1, animate = { scale = TOUCH },
         children = { text { content = content, font = M.SERIF, italic = italic or false, font_size = size,
             letter_spacing = opts.spacing or 0.6, foreground = PAPER, width = w, text_align = opts.align or "center",
+            elide = opts.elide or "none",
             align_v = "center", translate = { x = 0, y = size * M.OPTICAL } } },
     }
 end
@@ -121,7 +122,7 @@ function M.group(edge, F, W, H, shown, delay_ms, fx)
     local kids = {}
     if L.title then
         kids[#kids + 1] = centred(F.title, L.title.x, L.title.y, L.title.size, true, 0, 1,
-            { width = 900, align = "start", spacing = 0.4 })
+            { width = 900, align = "start", spacing = 0.4, elide = "end" })
     end
     if L.search then
         kids[#kids + 1] = rect { translate = { x = L.search.x - 15, y = L.search.y - 15 }, width = 30, height = 30,
