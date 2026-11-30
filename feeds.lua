@@ -1,28 +1,10 @@
--- What the ink shows: the window title, the clock, the workspaces, volume, network and battery,
--- read from the live capabilities.
+-- What the ink shows: the window title, the clock, volume, network and battery, read from the live
+-- capabilities. The workspaces are ws.lua's.
 local M = {}
 
 M.clock = mantle.clock:map(function(c) return os.date("%H:%M", c.time) end, "")
 M.date = mantle.clock:map(function(c) return os.date("%Y-%m-%d", c.time) end, "")
 M.title = mantle.workspaces:map(function(w) return w.active_client and w.active_client.title or "" end, "")
--- The drops are hand-placed when the shell evaluates, so there are always four: the output's
--- first four workspaces, the fourth standing for itself and any later one.
-local function output(w)
-    local screen = mantle.screens:get()[1]
-    for _, o in ipairs(w.outputs or {}) do if screen and o.name == screen.name then return o end end
-    return (w.outputs or {})[1]
-end
-local ws = mantle.workspaces:map(function(w)
-    local o, ids, active = output(w), {}, -1
-    for i, e in ipairs(o and o.workspaces or {}) do
-        ids[i] = e.id
-        if e.id == o.active_workspace then active = i - 1 end
-    end
-    return { ids = ids, active = active }
-end, { ids = {}, active = 0 })
-M.ws_n = state("ws_n", 4)
-M.ws_active = ws:map(function(w) return math.max(0, math.min(3, w.active)) end)
-M.ws_ids = ws:map(function(w) return w.ids end)
 local function sink(a)
     for _, d in ipairs(a.sinks or {}) do if d.active then return d end end
 end
@@ -82,12 +64,6 @@ function M.set_volume(v)
     for _, d in ipairs(a and a.sinks or {}) do
         if d.active then return mantle.audio:set_volume(d.id, math.floor(v * 100 + 0.5)) end
     end
-end
-
--- Switch to workspace i (0-based).
-function M.focus_ws(i)
-    local id = M.ws_ids:get()[i + 1]
-    if id then mantle.workspaces:focus(id) end
 end
 
 return M

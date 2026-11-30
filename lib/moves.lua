@@ -7,9 +7,11 @@
 -- the same move rebuilds a byte-identical list on any later reload, so nothing replays.
 --
 -- Blobs: H and V are the two stroke arms (V is the rail; H is the bar, the dock and the gathered
--- drop), sw1..4 the pressure swells on whichever arm leads, hd1..2 heavier heads at moving ends,
--- tail the climbing drop's tapered tail (a stroked path), b<i> and n<i> the workspace drops and necks, act and actn the
--- active drop and its neck.
+-- drop), sw2..4 the pressure swells on whichever arm leads, hd1..2 heavier heads at moving ends,
+-- tail the climbing drop's tapered tail (a stroked path). The workspace beads are not blobs of the
+-- move: their count changes at any time, so the shell folds them into the stroke as a move starts
+-- and blooms them out of the new stroke at the move's `drip` (seconds), from keyed lists.
+-- `ctx.n` (the workspace count when the move starts) sizes the dock, which grows with the beads.
 local G = require("lib.geom")
 local M = {}
 
@@ -33,28 +35,8 @@ local function corner(which, H)
     return drop(31 + G.TH / 2, H - 113 + G.DOCK_TH / 2, 50)
 end
 
--- Every drop's resting circle and neck on `edge` (active drop included), as blob shapes.
-local function drops(o, edge, ctx, scale_of)
-    local n, a, W, H = ctx.n, ctx.a, ctx.W, ctx.H
-    for i = 0, n - 1 do
-        local x, y, r = scale_of(i)
-        o["b" .. i] = { cx = x, cy = y, r = r }
-        local k = clamp((r / G.BR - 0.75) / 0.25)
-        o["n" .. i] = (edge and k > 0) and G.neck(edge, x, y, G.NECK * k, W, H) or dot(x, y)
-    end
-    local ab = o["b" .. a]
-    if ab then
-        local sx, sy = 0, 0
-        if edge then sx, sy = G.sag(edge) end
-        local r = ab.r * G.ACT
-        o.act = { cx = ab.cx + sx, cy = ab.cy + sy, r = r }
-        local k = clamp((ab.r / G.BR - 0.75) / 0.25)
-        o.actn = (edge and k > 0) and G.neck(edge, ab.cx + sx, ab.cy + sy, G.ACT_NECK * k, W, H) or dot(ab.cx, ab.cy)
-    end
-end
-
 local function swells(o, arm)
-    for k = 1, 4 do
+    for _, k in ipairs(G.SWELLS) do
         if arm and arm.w > 0 then
             o["sw" .. k] = G.press(arm, k)
         else
@@ -72,9 +54,8 @@ function M.rest(edge, ctx)
     local tlx, tly = centre(tl)
     if edge == "none" then
         o.H, o.V = dot(W / 2, -60), dot(tlx, tly)
-        drops(o, nil, ctx, function(i) local x = G.bead("top", i, ctx.n, W, H); return x, 52, 0 end)
     else
-        local s = G.stroke(edge, W, H)
+        local s = G.stroke(edge, W, H, ctx.n)
         if edge == "left" then
             o.V = s
             o.H = dot(tlx, tly)
@@ -82,35 +63,11 @@ function M.rest(edge, ctx)
             o.H = s
             o.V = dot(tlx, tly)
         end
-        drops(o, edge, ctx, function(i) local x, y = G.bead(edge, i, ctx.n, W, H); return x, y, G.BR end)
     end
     swells(o, edge == "none" and nil or (edge == "left" and o.V or o.H))
     for k = 1, 2 do o["hd" .. k] = { cx = tlx, cy = tly, r = 0 } end
     o.tail = still(W / 2, 52)
     return o
-end
-
--- Drops sinking into `edge`'s stroke from t0, staggered.
-local function sink(edge, ctx, t, t0)
-    return function(i)
-        local x, y = G.bead(edge, i, ctx.n, ctx.W, ctx.H)
-        local fx, fy = G.foot(edge, x, y, ctx.W, ctx.H)
-        local s = io(seg(t, t0 + i * 0.05, t0 + 0.32 + i * 0.05))
-        return lerp(x, fx, s), lerp(y, fy, s), G.BR * (1 - s)
-    end
-end
-
--- Drops dripping out of `edge`'s stroke from t0, `step` s apart, each over `dur` s, with a little
--- overshoot.
-local function drip(edge, ctx, t, t0, step, dur)
-    step, dur = step or 0.14, dur or 0.55
-    return function(i)
-        local x, y = G.bead(edge, i, ctx.n, ctx.W, ctx.H)
-        local fx, fy = G.foot(edge, x, y, ctx.W, ctx.H)
-        local s = seg(t, t0 + i * step, t0 + dur + i * step)
-        if s <= 0 then return fx, fy, 0 end
-        return lerp(fx, x, out(s)), lerp(fy, y, out(s)), G.BR * back(s)
-    end
 end
 
 local function pulse(t, a, b) return math.sin(math.pi * seg(t, a, b)) end
@@ -119,7 +76,7 @@ local function pulse(t, a, b) return math.sin(math.pi * seg(t, a, b)) end
 local function turn_tl(from, to)
     local D1, D2, DRIP = { 0.05, 0.9 }, { 0.45, 1.4 }, 1.45
     return {
-        T = DRIP + 0.55 + 0.14 * 5 + 0.05,
+        T = DRIP + 0.55 + 0.14 * 5 + 0.05, drip = DRIP,
         letters_out = 0, letters_in = 1.45,
         -- The new arm's reserve first; the old one goes once its arm has drained into the corner
         -- (released first, the windows rose under the elbow and it cut across a window's title).
@@ -127,7 +84,7 @@ local function turn_tl(from, to)
         frame = function(t, ctx)
             local W, H = ctx.W, ctx.H
             local C = corner("tl", H)
-            local A, B = G.stroke(from, W, H), G.stroke(to, W, H)
+            local A, B = G.stroke(from, W, H, ctx.n), G.stroke(to, W, H, ctx.n)
             local old = mix(A, C, io(seg(t, D1[1], D1[2])))
             local new = mix(C, B, io(seg(t, D2[1], D2[2])))
             local o = {}
@@ -138,7 +95,6 @@ local function turn_tl(from, to)
             if t >= D1[2] then
                 if from == "top" then o.H = dot(centre(C)) else o.V = dot(centre(C)) end
             end
-            drops(o, t < DRIP and from or to, ctx, t < DRIP and sink(from, ctx, t, 0) or drip(to, ctx, t, DRIP))
             swells(o, t < D1[2] and old or new)
             -- Heads where each arm's end is moving.
             local p1, p2 = pulse(t, D1[1], D1[2]), pulse(t, D2[1], D2[2])
@@ -160,13 +116,13 @@ end
 local function turn_bl(from, to)
     local DRIP = 1.75
     return {
-        T = DRIP + 0.55 + 0.14 * 5 + 0.05,
+        T = DRIP + 0.55 + 0.14 * 5 + 0.05, drip = DRIP,
         letters_out = 0, letters_in = 1.75,
         zones = { { 0.75, "mid" }, { 1.25, to } },
         frame = function(t, ctx)
             local W, H = ctx.W, ctx.H
             local C = corner("bl", H)
-            local R, D = G.stroke("left", W, H), G.stroke("bottom", W, H)
+            local R, D = G.stroke("left", W, H), G.stroke("bottom", W, H, ctx.n)
             local o = {}
             local rail, run
             if from == "left" then
@@ -194,7 +150,6 @@ local function turn_bl(from, to)
                 o.hd1 = { cx = run.x + run.w - 29, cy = run.y + run.h / 2, r = 30 * pulse(t, 0.4, 1.1) }
                 o.hd2 = { cx = rail.x + G.TH / 2, cy = rail.y + 22, r = 25 * pulse(t, 0.85, 1.65) }
             end
-            drops(o, t < DRIP and from or to, ctx, t < DRIP and sink(from, ctx, t, 0) or drip(to, ctx, t, DRIP))
             o.tail = still(W / 2, 52)
             return o
         end,
@@ -209,7 +164,7 @@ local function gather(from, to)
     local G1, TR, SP, DRIP = { 0.1, 0.6 }, { 0.6, 1.15 }, { 1.15, 1.8 }, 1.85
     local function stroke_at(t, ctx)
         local W, H = ctx.W, ctx.H
-        local A, B = G.stroke(from, W, H), G.stroke(to, W, H)
+        local A, B = G.stroke(from, W, H, ctx.n), G.stroke(to, W, H, ctx.n)
         local ax, ay = centre(A)
         local bx, by = centre(B)
         local da, db = (from == "bottom") and 60 or 53, (to == "bottom") and 60 or 53
@@ -221,7 +176,7 @@ local function gather(from, to)
         return mix(drop(W / 2, by, db), B, io(seg(t, SP[1], SP[2])))
     end
     return {
-        T = DRIP + 0.55 + 0.14 * 5 + 0.05,
+        T = DRIP + 0.55 + 0.14 * 5 + 0.05, drip = DRIP,
         letters_out = 0, letters_in = 1.6,
         zones = { { 0.5, "mid" }, { 1.3, to } },
         frame = function(t, ctx)
@@ -230,7 +185,6 @@ local function gather(from, to)
             o.H = stroke_at(t, ctx)
             local tlc = corner("tl", H)
             o.V = dot(centre(tlc))
-            drops(o, t < DRIP and from or to, ctx, t < DRIP and sink(from, ctx, t, 0) or drip(to, ctx, t, DRIP))
             swells(o, (t < G1[1] or t >= SP[2]) and o.H or nil)
             local climb = math.sin(math.pi * seg(t, TR[1], TR[2] + 0.05))
             local cx, cy = centre(o.H)
@@ -244,17 +198,17 @@ local function gather(from, to)
 end
 
 -- The drop-in when the shell starts: one drop falls from just above the frame, its tip in from the
--- first frame, spreads into the stroke, and the workspace drops drip out of it quickly.
+-- first frame, spreads into the stroke, and the workspace beads bloom out of it.
 local function intro(to)
     local FALL, SP, DRIP, STEP, DUR, TOP = { 0.0, 0.36 }, { 0.36, 0.92 }, 0.95, 0.1, 0.45, -22
     local function fall(t) return seg(t, FALL[1], FALL[2]) ^ 2 end
     return {
-        T = DRIP + DUR + STEP * 5 + 0.05,
+        T = DRIP + DUR + STEP * 5 + 0.05, drip = DRIP,
         letters_out = 0, letters_in = 0.9,
         zones = { { 0.6, to } },
         frame = function(t, ctx)
             local W, H = ctx.W, ctx.H
-            local B = G.stroke(to, W, H)
+            local B = G.stroke(to, W, H, ctx.n)
             local bx, by = centre(B)
             local o = {}
             if t < FALL[2] then
@@ -265,7 +219,6 @@ local function intro(to)
             end
             local tlc = corner("tl", H)
             o.V = dot(centre(tlc))
-            drops(o, to, ctx, drip(to, ctx, t, DRIP, STEP, DUR))
             swells(o, t >= SP[1] and o.H or nil)
             -- A short tail while it falls.
             local w = math.sin(math.pi * seg(t, 0.06, 0.46))

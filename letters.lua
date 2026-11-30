@@ -115,14 +115,21 @@ end
 
 -- One edge's lettering group. `shown` is the edge's opacity target, `delay_ms` when it fades in.
 -- `fx` holds the hover signals of the clock, the search glyph and the status glyphs and whether
--- each is pressed.
+-- each is pressed, and `title_x` (a signal: where the title may start, after the workspace beads)
+-- with `title_w`, its width.
+local SHIFT = { duration = 420, easing = "in_out_cubic" }
 function M.group(edge, F, W, H, shown, delay_ms, fx)
     fx = fx or {}
     local L = G.letters(edge, W, H)
     local kids = {}
     if L.title then
-        kids[#kids + 1] = centred(F.title, L.title.x, L.title.y, L.title.size, true, 0, 1,
-            { width = 900, align = "start", spacing = 0.4, elide = "end" })
+        local t = centred(F.title, L.title.x, L.title.y, L.title.size, true, 0, 1,
+            { width = fx.title_w or 900, align = "start", spacing = 0.4, elide = "end" })
+        if fx.title_x then
+            t = rect { width = 0, height = 0, animate = { translate = SHIFT }, children = { t },
+                translate = fx.title_x:map(function(x) return { x = x - L.title.x, y = 0 } end) }
+        end
+        kids[#kids + 1] = t
     end
     if L.search then
         kids[#kids + 1] = rect { translate = { x = L.search.x - 15, y = L.search.y - 15 }, width = 30, height = 30,

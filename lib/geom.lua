@@ -1,28 +1,43 @@
 -- Where the ink rests for each edge, in frame pixels: the strokes, the pressure swells, the
--- workspace drops and their necks, the active drop, the lettering anchors and the exclusive
--- zones. Numbers come from the HTML draft Ink was designed in (the demo's
--- reference/ink-draft.html, a 1600x900 frame) scaled by 1.2; edges that depend on the frame size
--- are measured from its right or bottom. The shell and the moves both read this module, so a blob
--- and its hit area agree.
+-- workspace beads and the drops they drip, the lettering anchors and the exclusive zones. Numbers
+-- come from the HTML draft Ink was designed in (the demo's reference/ink-draft.html, a 1600x900
+-- frame) scaled by 1.2, and the beads from rigs/drops (option C); edges that depend on the frame
+-- size are measured from its right or bottom. The shell, the drops and the moves all read this
+-- module, so a blob and its hit area agree.
 local M = {}
 
 M.TH = 43 -- stroke thickness
 M.DOCK_TH = 58 -- the dock pools thicker
 M.DOCK_W = 600
-M.BR = 15 -- workspace drop radius
-M.ACT = 1.42 -- the active drop is this much heavier
-M.STEP = 67 -- drop spacing
-M.NECK = 11 -- neck width: just over the ~10.8 px a lone strip needs to survive blur 8 at
--- threshold 0.5, so the waist is narrow but never breaks
-M.ACT_NECK = 14
+M.MID = 31 + M.TH / 2 -- the bar's and the rail's centre line, from the screen edge
 
--- The four pressure swells: where along the stroke, and how much wider than it.
-M.PRESS = { { 0.12, 1.12 }, { 0.38, 1.04 }, { 0.62, 1.16 }, { 0.86, 1.08 } }
+-- The pressure swells: where along the stroke, and how much wider than it. The beads took the
+-- first one's place (at 0.12), so swells 2 to 4 remain, under their old numbers.
+M.PRESS = { [2] = { 0.38, 1.04 }, [3] = { 0.62, 1.16 }, [4] = { 0.86, 1.08 } }
+M.SWELLS = { 2, 3, 4 }
 
-function M.stroke(edge, W, H)
+-- The workspaces as beads in the stroke (rigs/drops, option C). Bead i sits `x0 + i * step` along
+-- the stroke from its start (the bar's and the rail's screen edge; the dock's own left end): a
+-- swell `along` x `across` (the stroke's thickness plus 7, so 3.5 px proud on each side), the
+-- active one a bigger swell. Its drop hangs `hang` px off the stroke's centre line towards the
+-- windows, on a neck, and folds into the bead at rest.
+M.BEAD = { x0 = 92, dock_x0 = 50, step = 44, along = 30, act_along = 42, proud = 7, act_proud = 11 }
+M.DRIP = { hang = 55.5, dock_hang = 63, r = 12, act = 1.34, neck = 10, act_neck = 12, sag = 4 }
+M.MAX = 12 -- hit areas kept ready: a workspace past this gets ink but no hit area
+
+-- The dock grows to the left by one pitch for every workspace past the first, so its beads sit
+-- before the search glyph and everything it held before stays where it was.
+function M.dock_ext(n) return M.BEAD.step * math.max(0, (n or 1) - 1) end
+
+-- The stroke on `edge`. `n` (the workspace count) only matters for the dock; without it the dock is
+-- its 600 px base, which the lettering, the popups and the hit areas are placed on.
+function M.stroke(edge, W, H, n)
     if edge == "top" then return { x = 48, y = 31, w = W - 96, h = M.TH } end
     if edge == "left" then return { x = 31, y = 48, w = M.TH, h = H - 96 } end
-    if edge == "bottom" then return { x = W / 2 - M.DOCK_W / 2, y = H - 113, w = M.DOCK_W, h = M.DOCK_TH } end
+    if edge == "bottom" then
+        local e = n and M.dock_ext(n) or 0
+        return { x = W / 2 - M.DOCK_W / 2 - e, y = H - 113, w = M.DOCK_W + e, h = M.DOCK_TH }
+    end
 end
 
 -- A swell on stroke `b`: an ellipse centred on it, never reaching past its ends.
@@ -39,55 +54,40 @@ function M.press(b, k)
     return { cx = b.x + b.w / 2, cy = b.y + th / 2 + f * (b.h - th), rx = across, ry = along }
 end
 
--- Drop i's centre (0-based) of n on `edge`.
-function M.bead(edge, i, n, W, H)
-    if edge == "top" then return 125 + i * M.STEP, 113 end
-    if edge == "left" then return 115, 130 + i * M.STEP end
-    if edge == "bottom" then return W / 2 + (i - (n - 1) / 2) * M.STEP, H - 151 end
+-- Bead `slot` (0-based) of `n` on `edge`: its centre on the stroke's centre line.
+function M.bead(edge, slot, n, W, H)
+    if edge == "top" then return M.BEAD.x0 + slot * M.BEAD.step, M.MID end
+    if edge == "left" then return M.MID, M.BEAD.x0 + slot * M.BEAD.step end
+    local b = M.stroke("bottom", W, H, n)
+    return b.x + M.BEAD.dock_x0 + slot * M.BEAD.step, b.y + b.h / 2
 end
 
--- Where a drop sinks to and drips from: its foot on the stroke's centre line.
-function M.foot(edge, x, y, W, H)
-    local b = M.stroke(edge, W, H)
-    if edge == "left" then return b.x + b.w / 2, y end
-    return x, b.y + b.h / 2
+-- The unit vector from the stroke towards the windows, and the stroke's thickness, on `edge`.
+function M.inward(edge)
+    if edge == "top" then return 0, 1, M.TH end
+    if edge == "left" then return 1, 0, M.TH end
+    return 0, -1, M.DOCK_TH
 end
 
--- The active drop hangs a little lower than the others, away from the stroke.
-M.SAG = 5
-function M.sag(edge)
-    if edge == "top" then return 0, M.SAG end
-    if edge == "left" then return M.SAG, 0 end
-    return 0, -M.SAG
+-- A size `along` the stroke by `across` it, as a frame w, h on `edge`.
+function M.box(edge, along, across)
+    if edge == "left" then return across, along end
+    return along, across
 end
 
--- How far the active drop moves to travel inside the stroke while it slides to another workspace:
--- its centre to 14 px off the stroke's centre line on the drops' side, so it runs along the bar as
--- a swell instead of dragging past the other drops' necks.
-function M.lift(edge, W, H)
-    local b = M.stroke(edge, W, H)
-    local sx, sy = M.sag(edge)
-    if edge == "top" then return 0, (b.y + b.h / 2 + 14) - (113 + sy) end
-    if edge == "left" then return (b.x + b.w / 2 + 14) - (115 + sx), 0 end
-    return 0, (b.y + b.h / 2 - 14) - (H - 151 + sy)
+-- Where the lettering after the beads may start: the bar's title, the end of the hover band.
+function M.after_beads(edge, n, W, H)
+    local x, y = M.bead(edge, math.max(n, 1) - 1, math.max(n, 1), W, H)
+    return (edge == "left") and (y + 36) or (x + 36)
 end
 
--- A neck from a drop at (x, y) to its foot on the stroke: a pill `width` thick, overlapping both.
-function M.neck(edge, x, y, width, W, H)
-    local fx, fy = M.foot(edge, x, y, W, H)
-    if edge == "left" then
-        local x0, x1 = math.min(fx, x), math.max(fx, x)
-        return { x = x0, y = y - width / 2, w = x1 - x0, h = width }
-    end
-    local y0, y1 = math.min(fy, y), math.max(fy, y)
-    return { x = x - width / 2, y = y0, w = width, h = y1 - y0 }
-end
-
--- Exclusive zones per edge, as the draft's window rectangles imply with niri's 24 px gaps.
+-- Exclusive zones per edge. The edge's own reserve is the stroke's far side plus 6 (the beads keep
+-- the drops in the stroke at rest); the others are the draft's, read with 24 px gaps.
+M.RESERVE = { top = 80, left = 80, bottom = 119 }
 function M.zones(edge)
-    if edge == "top" then return { top = 122, left = 60, right = 24, bottom = 24 } end
-    if edge == "left" then return { top = 24, left = 125, right = 24, bottom = 24 } end
-    if edge == "bottom" then return { top = 24, left = 48, right = 24, bottom = 130 } end
+    if edge == "top" then return { top = M.RESERVE.top, left = 60, right = 24, bottom = 24 } end
+    if edge == "left" then return { top = 24, left = M.RESERVE.left, right = 24, bottom = 24 } end
+    if edge == "bottom" then return { top = 24, left = 48, right = 24, bottom = M.RESERVE.bottom } end
     return { top = 24, left = 24, right = 24, bottom = 24 }
 end
 
@@ -113,8 +113,8 @@ function M.card(edge, ax, ay, w, h, W, H, swell)
         y = (ay > H / 2) and (ay + 46 - h) or (ay - 46)
         nx, ny = b.x + b.w + 12, ay
     else
-        -- Above the dock the drops hang between it and the card, so the card sits clear of them,
-        -- and off-centre anchors open outward so two cards never meet.
+        -- Above the dock the workspace drops drip between it and the card, so the card sits clear
+        -- of them, and off-centre anchors open outward so two cards never meet.
         x, y, nx, ny = ax - w / 2, b.y - 84 - h, ax, b.y - 12
         if ax > W / 2 + 40 then x = ax - 46 elseif ax < W / 2 - 40 then x = ax + 46 - w end
     end
@@ -129,8 +129,9 @@ function M.card(edge, ax, ay, w, h, W, H, swell)
 end
 
 -- Lettering anchors on the stroke: the window title, the launcher's search glyph, the status
--- glyphs and the clock. The search glyph sits with the status glyphs on the bar and the dock, and
--- on the rail below the workspace drops.
+-- glyphs and the clock. The search glyph sits with the status glyphs on every edge; on the rail
+-- just above them, clear of the beads whatever their count (the bar's title moves aside for the
+-- beads instead: the shell passes letters.lua where they end).
 function M.letters(edge, W, H)
     local b = M.stroke(edge, W, H)
     if edge == "top" then
@@ -145,7 +146,7 @@ function M.letters(edge, W, H)
     if edge == "left" then
         local bottom = b.y + b.h
         return {
-            search = { x = b.x + b.w / 2, y = 420 },
+            search = { x = b.x + b.w / 2, y = bottom - 370 },
             glyphs = { x = b.x + b.w / 2, y = bottom - 330, dir = "column" },
             clock = { x = b.x + b.w / 2, y = bottom - 74, size = 21, rotate = -90 },
         }
@@ -161,7 +162,8 @@ function M.letters(edge, W, H)
 end
 
 -- Where each popup leaves the stroke: the calendar at the clock, quick settings at the glyphs, the
--- launcher at its search glyph, notifications clear of the workspace drops.
+-- launcher at its search glyph, notifications clear of the workspace drops (on the bar up to 11
+-- beads; on the dock between its last bead and the search glyph).
 function M.anchors(edge, W, H)
     local L, b = M.letters(edge, W, H), M.stroke(edge, W, H)
     local cx, cy = b.x + b.w / 2, b.y + b.h / 2
@@ -169,18 +171,17 @@ function M.anchors(edge, W, H)
         return { cal = { cx, L.clock.y }, qs = { cx, L.glyphs.y + 59 }, launch = { cx, L.search.y }, note = { cx, 600 } }
     end
     if edge == "bottom" then
-        return { cal = { L.clock.x, cy }, qs = { L.glyphs.x + 72, cy }, launch = { L.search.x, cy }, note = { b.x + 56, cy } }
+        return { cal = { L.clock.x, cy }, qs = { L.glyphs.x + 72, cy }, launch = { L.search.x, cy }, note = { b.x + 100, cy } }
     end
     return { cal = { L.clock.x, cy }, qs = { L.glyphs.x + 72, cy }, launch = { L.search.x, cy }, note = { 560, cy } }
 end
 
--- Hit areas on the stroke, in frame pixels: the clock, the search glyph, the status glyphs and each
--- workspace drop.
--- The shell puts its handlers here.
-function M.hits(edge, n, W, H)
+-- Hit areas on the stroke, in frame pixels: the clock, the search glyph and the status glyphs (the
+-- beads' and drops' are below). The shell puts its handlers here.
+function M.hits(edge, W, H)
     local L, b = M.letters(edge, W, H), M.stroke(edge, W, H)
-    if not L.clock then return { drops = {} } end
-    local o = { drops = {} }
+    if not L.clock then return {} end
+    local o = {}
     if edge == "left" then
         o.clock = { x = b.x, y = L.clock.y - 50, w = b.w, h = 100 }
         o.search = { x = b.x, y = L.search.y - 22, w = b.w, h = 44 }
@@ -190,11 +191,48 @@ function M.hits(edge, n, W, H)
         o.search = { x = L.search.x - 22, y = b.y, w = 44, h = b.h }
         o.glyphs = { x = L.glyphs.x - 8, y = b.y, w = 160, h = b.h }
     end
-    for i = 0, n - 1 do
-        local x, y = M.bead(edge, i, n, W, H)
-        o.drops[i] = { x = x - 24, y = y - 24, w = 48, h = 48 }
-    end
     return o
+end
+
+-- Bead `slot`'s hit area: the stroke's thickness across, a pitch less 4 along.
+function M.bead_hit(edge, slot, n, W, H)
+    local x, y = M.bead(edge, slot, n, W, H)
+    local _, _, th = M.inward(edge)
+    local w, h = M.box(edge, M.BEAD.step - 4, th)
+    return { x = x - w / 2, y = y - h / 2, w = w, h = h }
+end
+
+-- Where bead `slot`'s drop hangs when it drips out: its centre, radius and neck width.
+function M.drop(edge, slot, n, act, W, H)
+    local x, y = M.bead(edge, slot, n, W, H)
+    local ix, iy = M.inward(edge)
+    local d = M.DRIP
+    local off = ((edge == "bottom") and d.dock_hang or d.hang) + (act and d.sag or 0)
+    return x + ix * off, y + iy * off, act and d.r * d.act or d.r, act and d.act_neck or d.neck
+end
+
+-- The dripped drop's hit square: its circle's box, 6 % smaller so the corners reach less far.
+function M.drop_hit(edge, slot, n, act, W, H)
+    local x, y, r = M.drop(edge, slot, n, act, W, H)
+    local a = 2 * r * 0.94
+    return { x = x - a / 2, y = y - a / 2, w = a, h = a }
+end
+
+-- The hover band that brings the drops out: the beads, the stroke's margin to the screen edge,
+-- the zone and niri's gap (`gap`, the settings' `gaps`), so it never reaches over a window.
+function M.band(edge, n, gap, W, H)
+    local deep = M.RESERVE[edge] + gap
+    if edge == "top" then
+        local b = M.stroke("top", W, H)
+        return { x = b.x - 20, y = 0, w = M.after_beads(edge, n, W, H) + 10 - (b.x - 20), h = deep }
+    end
+    if edge == "left" then
+        local b = M.stroke("left", W, H)
+        return { x = 0, y = b.y - 20, w = deep, h = M.after_beads(edge, n, W, H) + 10 - (b.y - 20) }
+    end
+    local b = M.stroke("bottom", W, H, n)
+    local x0 = b.x - 20
+    return { x = x0, y = H - deep, w = M.after_beads(edge, n, W, H) + 10 - x0, h = deep }
 end
 
 return M

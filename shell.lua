@@ -7,20 +7,16 @@
 -- The ink is ordinary rects placed by hand (lib/geom.lua) inside a group blurred by `effect.blur`,
 -- inside a parent whose `effect.shader` thresholds it, darkens the rim, lifts the body and adds a
 -- halo and screen-fixed grain (shaders/ink.frag). Colour rides in the fills. Saving `settings.lua`
--- with a new `edge` compiles a move (lib/moves.lua) into keyframes.
+-- with a new `edge` compiles a move (lib/moves.lua) into keyframes. The workspaces are beads in the
+-- stroke whose drops drip out on demand (drops.lua), one per real workspace (ws.lua).
 local G, Mv = require("lib.geom"), require("lib.moves")
+local Pal = require("lib.palette")
 local F = require("feeds")
+local WS = require("ws")
+local D = require("drops")
 local Lt = require("letters")
 local P = require("popups")
-local PAPER, RIM = "#f3eee3", "#121118"
 local BLUR = 8
-local INK_PARAMS = {
-    thr = 0.5,
-    lift = { 20 / 255, 20 / 255, 24 / 255 },
-    body = { 0.62, 0.96 },
-    halo = { 0.25, 0.22, 0.2, 0.07 },
-    grain = 0.05,
-}
 
 -- ponytail: one global for what must outlive an in-place reload: the edge on screen and the move
 -- that put it there. A respawn starts fresh.
@@ -28,7 +24,7 @@ INK = INK or {}
 local I = INK
 
 -- Settings: `return function(_ENV) edge = "left" ... end`, run against the defaults.
-local S = { edge = "top", ink = RIM }
+local S = { edge = "top", ink = Pal.DAY.fill, gaps = 11 }
 -- A file that fails to load or run leaves the defaults; `mantle call world` reports why.
 local ok, apply = pcall(require, "settings")
 local load_err = (not ok) and tostring(apply) or nil
@@ -37,7 +33,21 @@ if ok and type(apply) == "function" then
     if not ran then load_err = tostring(err) end
 end
 if S.edge ~= "top" and S.edge ~= "left" and S.edge ~= "bottom" then S.edge = "top" end
-if type(S.ink) ~= "string" or not S.ink:match("^#%x%x%x%x%x%x$") then S.ink = RIM end
+if type(S.ink) ~= "string" or not S.ink:match("^#%x%x%x%x%x%x$") then S.ink = Pal.DAY.fill end
+if type(S.gaps) ~= "number" or S.gaps ~= S.gaps or S.gaps < 0 or S.gaps > 64 then S.gaps = 11 end
+
+-- Colours by role (lib/palette.lua). Night paper only when forced (`mantle set palette_force
+-- '"night"'`), not by the system's dark mode, until letters.lua and popups.lua take theirs from the
+-- palette too: they still letter in day paper, which vanishes on night's pale ink.
+local function day_with(fill)
+    if fill == Pal.DAY.fill then return Pal.DAY end
+    local p = {}
+    for k, v in pairs(Pal.DAY) do p[k] = v end
+    p.fill = fill
+    return p
+end
+local pal = state("palette_force", ""):map(function(f) return f == "night" and Pal.NIGHT or day_with(S.ink) end)
+local FILL = pal:map(function(p) return p.fill end)
 
 -- The frame the ink lives in: the first screen, or 1920x1200 while none is known.
 local screen = mantle.screens:get()[1]
@@ -55,7 +65,7 @@ if I.edge == nil then I.edge, I.gen, I.seen = "none", 0, {} end
 if S.edge ~= I.edge then
     I.gen = I.gen + 1
     local def = Mv.move(I.edge, S.edge)
-    local ctx = { W = W, H = H, n = F.ws_n:get(), a = F.ws_active:get() }
+    local ctx = { W = W, H = H, n = WS.n:get() }
     I.move = { from = I.edge, to = S.edge, gen = I.gen, t0 = now, def = def, keys = Mv.compile(def, ctx, I.gen) }
     I.edge = S.edge
     I.seen = {}
@@ -94,9 +104,9 @@ do
     timer(1, function() set_zones(current) end)
 end
 
--- The blobs.
-local ctx_now = { W = W, H = H, n = F.ws_n:get(), a = F.ws_active:get() }
-local REST = Mv.rest(I.edge, ctx_now)
+-- The blobs, at rest where the edge puts them. The dock grows with the workspaces, so the rest is a
+-- signal of their count.
+local REST_SIG = WS.n:map(function(n) return Mv.rest(I.edge, { W = W, H = H, n = n }) end)
 local COLOUR = { duration = 1400, easing = "in_out_sine" }
 local EASED = { duration = 500, easing = "in_out_cubic" }
 
@@ -107,20 +117,11 @@ local function entries(id, extra)
             for k, v in pairs(MV.keys[id]) do e[k] = v end
         elseif id ~= "tail" then
             e.translate, e.width, e.height = EASED, EASED, EASED
+            if id:match("^sw") then e.scale = EASED end
         end
         if id == "tail" then e.stroke = COLOUR else e.background = COLOUR end
         if extra then extra(e) end
         return e
-    end)
-end
-
--- A workspace drop swells a little under the pointer and shrinks while pressed.
-local TOUCH = { duration = 140, easing = "out_quad" }
-local function touch(id)
-    local i = id:match("^b(%d+)$")
-    if not i then return nil end
-    return computed({ hover("hit-ws" .. i), press }, function(h, pr)
-        return pr == "ws" .. i and 0.88 or (h and 1.14 or 1)
     end)
 end
 
@@ -142,97 +143,71 @@ local function breathe(e, p, id)
 end
 
 local function blob(id)
-    local shape = REST[id]
-    local p = Mv.props(shape)
-    local sc = touch(id)
+    local p = REST_SIG:map(function(r) return Mv.props(r[id]) end)
+    local function prop(k) return p:map(function(q) return q[k] end) end
+    local swell = id:match("^sw") ~= nil
     return rect {
         id = "ink-" .. id,
-        width = p.width, height = p.height, translate = p.translate,
-        scale = sc or p.scale, origin = { x = 0.5, y = 0.5 },
-        radius = 8192, background = S.ink,
+        width = prop("width"), height = prop("height"), translate = prop("translate"),
+        scale = swell and prop("scale") or nil, origin = { x = 0.5, y = 0.5 },
+        radius = 8192, background = FILL,
         animate = entries(id, function(e)
-            if sc then e.scale = TOUCH end
-            if id:match("^sw") and not e.scale then breathe(e, p, id) end
-        end),
-    }
-end
-
--- The active drop and its neck slide when the workspace changes. The drop sinks into the stroke,
--- runs along it as a swell and drips out at the new workspace while its neck folds into the stroke
--- and grows back: dragged past the other necks, it trapped paper between them.
-local SLIDE = { duration = 900, easing = "in_out_cubic" }
-local SINK, HOLD, DRIP = 220, 460, 300
-local function active(id)
-    local p = Mv.props(REST[id])
-    local tr = F.ws_active:map(function(a)
-        local o = Mv.props(Mv.rest(I.edge, { W = W, H = H, n = F.ws_n:get(), a = a })[id])
-        return o.translate
-    end)
-    return rect {
-        id = "ink-" .. id,
-        width = p.width, height = p.height, translate = tr,
-        radius = 8192, background = S.ink,
-        animate = tick:map(function()
-            local e = {}
-            if playing() and MV.keys[id] then
-                for k, v in pairs(MV.keys[id]) do e[k] = v end
-            else
-                e.translate, e.width, e.height = SLIDE, EASED, EASED
-            end
-            e.background = COLOUR
-            return e
+            if swell then breathe(e, p:get(), id) end
         end),
     }
 end
 
 local ids = { "H", "V" }
-for k = 1, 4 do ids[#ids + 1] = "sw" .. k end
+for _, k in ipairs(G.SWELLS) do ids[#ids + 1] = "sw" .. k end
 for k = 1, 2 do ids[#ids + 1] = "hd" .. k end
 local blobs = {}
-for i = 0, ctx_now.n - 1 do blobs[#blobs + 1] = blob("n" .. i) end
-for i = 0, ctx_now.n - 1 do blobs[#blobs + 1] = blob("b" .. i) end
-do
-    local e = I.edge ~= "none" and I.edge or "top"
-    local lx, ly = G.lift(e, W, H)
-    local fx, fy = G.foot(e, 0, 0, W, H)
-    local fold = (e == "left") and { x = 0.02, y = 1 } or { x = 1, y = 0.02 }
-    local ONE, ZERO = { x = 1, y = 1 }, { x = 0, y = 0 }
-    -- The workspace a slide is heading to, or false: no slide while a move owns the drop.
-    local prev = F.ws_active:get()
-    local go = F.ws_active:map(function(a)
-        local s = (a ~= prev) and not playing()
-        prev = a
-        return s and a or false
-    end)
-    blobs[#blobs + 1] = rect {
-        id = "ink-fold", width = W, height = H, origin = { x = fx / W, y = fy / H }, scale = ONE,
-        animate = go:map(function(a)
-            if not a then return {} end
-            return { scale = { keyframes = { ONE, { value = fold, duration = SINK, easing = "in_quad" }, { value = fold, duration = HOLD },
-                { value = ONE, duration = DRIP, easing = "out_quad" } }, duration = SINK, run = a } }
-        end),
-        children = { active("actn") },
-    }
-    blobs[#blobs + 1] = rect {
-        id = "ink-lift", translate = ZERO,
-        animate = go:map(function(a)
-            if not a then return {} end
-            local up = { x = lx, y = ly }
-            return { translate = { keyframes = { ZERO, { value = up, duration = SINK, easing = "in_quad" }, { value = up, duration = HOLD },
-                { value = ZERO, duration = DRIP, easing = "out_back" } }, duration = SINK, run = a } }
-        end),
-        children = { active("act") },
-    }
-end
 for _, id in ipairs(ids) do blobs[#blobs + 1] = blob(id) end
 do
-    local p = Mv.props(REST.tail)
+    local p = Mv.props(REST_SIG:get().tail)
     blobs[#blobs + 1] = path {
-        id = "ink-tail", width = W, height = H, commands = p.commands, stroke = S.ink,
+        id = "ink-tail", width = W, height = H, commands = p.commands, stroke = FILL,
         stroke_width = p.stroke_width, taper_end = p.taper_end, stroke_cap = "round",
         animate = entries("tail"),
     }
 end
+
+-- The workspace beads. They are no blobs of the move: the old edge's beads fold into the stroke as
+-- it starts (DEPART in drops.lua), and the new edge's bloom once the stroke has arrived, at the
+-- move's `drip`. `beads_at` names the move generation whose beads are out: named state, so a reload
+-- mid-move keeps it, and the timer that sets it is scheduled again on every evaluation.
+local beads_at = state("beads_at", -1)
+local live
+if playing() then
+    local gen = MV.gen
+    local wait = ((MV.def.drip or 0) - elapsed) * 1000
+    timer(math.max(1, math.floor(wait)), function() beads_at:set(gen) end)
+    live = beads_at:map(function(g) return g == gen end)
+else
+    live = beads_at:map(function() return true end)
+end
+local OFF = beads_at:map(function() return false end)
+-- The drops are out (drops.lua's triggers), only where the beads are; `by_ptr`: the pointer
+-- brought them out, so they take clicks.
+local drops_out, by_ptr = state("drops_out", false), state("drops_by_ptr", false)
+local out = computed({ live, drops_out }, function(l, o) return l and o end)
+local bead_layers, mark_layers, collar, ws_hits = {}, {}, nil, {}
+do
+    local here = I.edge ~= "none" and I.edge or "top"
+    local o = { W = W, H = H, pal = pal, live = live, out = out, by_ptr = by_ptr, gap = S.gaps }
+    bead_layers[#bead_layers + 1] = D.ink(here, o)
+    mark_layers[#mark_layers + 1] = D.marks(here, o)
+    collar = D.collar(here, o)
+    local near
+    ws_hits, near = D.hits(here, o)
+    D.triggers(near, drops_out, by_ptr)
+    -- The old edge's, folding, until the move ends.
+    if playing() and MV.from ~= "none" and MV.from ~= here then
+        local gone = { W = W, H = H, pal = pal, live = OFF, out = OFF, visible = tick:map(function() return playing() end) }
+        bead_layers[#bead_layers + 1] = D.ink(MV.from, gone)
+        mark_layers[#mark_layers + 1] = D.marks(MV.from, gone)
+    end
+end
+for _, l in ipairs(bead_layers) do blobs[#blobs + 1] = l end
 
 -- Popups bloom from the stroke at rest; a move closes them first.
 local REST_EDGE = I.edge ~= "none" and I.edge or "top"
@@ -311,8 +286,18 @@ local note_letters, note_hit = P.note(NOTE, nt)
 local ink = rect {
     id = "ink",
     width = W, height = H, hittable = false,
-    effect = { shader = { source = mantle.config_dir .. "/shaders/ink.frag", params = INK_PARAMS } },
+    effect = { shader = { source = mantle.config_dir .. "/shaders/ink.frag", params = pal:map(function(p) return p.ink end) } },
     children = { rect { id = "goo", width = W, height = H, effect = { blur = BLUR }, children = blobs } },
+}
+-- The collar under it: the dripped drops 2.5 px fatter in paper, the same pass with no lift and no
+-- halo, so a drop over a dark window keeps its edge (rigs/drops). Its layer is reused while the
+-- drops stay put.
+local COLLAR_PARAMS = { thr = 0.5, lift = { 0, 0, 0 }, body = { 0.62, 0.96 }, halo = { 0, 0, 0, 0 }, grain = 0.04 }
+local paper_collar = rect {
+    id = "collar",
+    width = W, height = H, hittable = false,
+    effect = { shader = { source = mantle.config_dir .. "/shaders/ink.frag", params = COLLAR_PARAMS } },
+    children = { rect { id = "collar-goo", width = W, height = H, effect = { blur = BLUR }, children = { collar } } },
 }
 
 -- Lettering, after the ink.
@@ -323,11 +308,18 @@ local fx = {
     glyphs_hover = hv.glyphs, glyphs_pressed = press:map(function(p) return p == "glyphs" end),
 }
 local letters = {}
+-- On the bar the title starts after the beads.
+do
+    local L = G.letters("top", W, H)
+    fx.title_x = WS.n:map(function(n) return G.after_beads("top", n, W, H) end)
+    fx.title_w = math.min(900, L.search.x - 40 - G.after_beads("top", G.MAX, W, H))
+end
 for _, e in ipairs({ "top", "left", "bottom" }) do
     local shown = (I.edge == e)
     local delay = (shown and playing()) and math.max(0, (MV.def.letters_in - elapsed) * 1000) or 0
     letters[#letters + 1] = Lt.group(e, F, W, H, shown, math.floor(delay), fx)
 end
+for _, m in ipairs(mark_layers) do letters[#letters + 1] = m end
 letters[#letters + 1] = P.letters(cal.open, cal_letters)
 letters[#letters + 1] = P.letters(lc.open, launch_letters)
 letters[#letters + 1] = P.letters(qs.open, qs_letters)
@@ -345,11 +337,7 @@ local function hit(r, name, h, click, wheel)
         on_wheel = wheel,
     }
 end
-local function ws_wheel(_, steps)
-    local a = F.ws_active:get() + (steps > 0 and -1 or 1)
-    if a >= 0 and a < F.ws_n:get() then F.focus_ws(a) end
-end
-local HT = G.hits(REST_EDGE, ctx_now.n, W, H)
+local HT = G.hits(REST_EDGE, W, H)
 -- Outside a popup, a click closes it and the wheel does nothing. Every hit area is a direct
 -- sibling of this catcher (a wrapper swallowed its clicks before mantle f023de53, #189).
 local catcher = rect { width = "fill", height = "fill", visible = pop:map(function(p) return p ~= "" end),
@@ -359,21 +347,28 @@ if I.edge ~= "none" then
     hits[#hits + 1] = hit(HT.clock, "clock", hv.clock, function() toggle("cal") end)
     hits[#hits + 1] = hit(HT.glyphs, "glyphs", hv.glyphs, function() toggle("qs") end)
     hits[#hits + 1] = hit(HT.search, "search", hv.search, function() toggle("launch") end)
-    for i = 0, ctx_now.n - 1 do
-        hits[#hits + 1] = hit(HT.drops[i], "ws" .. i, hover("hit-ws" .. i), function() F.focus_ws(i) end, ws_wheel)
-    end
 end
+for _, h in ipairs(ws_hits) do hits[#hits + 1] = h end
 for _, h in ipairs(cal_hits) do hits[#hits + 1] = h end
 hits[#hits + 1] = note_hit
 for _, h in ipairs(launch_hits) do hits[#hits + 1] = h end
 for _, h in ipairs(qs_hits) do hits[#hits + 1] = h end
 
 -- For tests and scripts (`mantle call world`): the settings this evaluation applied, the edge on
--- screen, and why the settings or the config failed to load, if they did.
+-- screen, the workspaces as the beads show them (key:slot:flags, p populated, u urgent, a active,
+-- x leaving), whether the beads and drops are out, and why the settings or the config failed to
+-- load, if they did.
 action("world", function()
     local r = mantle.rescue:get()
-    return { edge = S.edge, ink = S.ink, on_screen = I.edge, error = load_err,
-        rescue = (r and r.is_rescue) and (r.error_log or "rescue") or nil }
+    local ws = {}
+    for _, e in ipairs(WS.shown:get() or {}) do
+        ws[#ws + 1] = string.format("%s:%d:%s%s%s%s", e.k, e.slot, e.pop and "p" or "-", e.urg and "u" or "-",
+            e.act and "a" or "-", e.phase == "out" and "x" or "")
+    end
+    return { edge = S.edge, ink = S.ink, gaps = S.gaps, on_screen = I.edge, moving = playing(), gen = I.gen,
+        n = WS.n:get(), active = WS.active:get(), ws = ws, beads = live:get(), drops = out:get(), by_ptr = by_ptr:get(),
+        zones = { top = Z.top:get(), left = Z.left:get(), bottom = Z.bottom:get(), right = Z.right:get() },
+        error = load_err, rescue = (r and r.is_rescue) and (r.error_log or "rescue") or nil }
 end)
 
 -- The stage sits on the top layer: niri draws a fullscreen window over it (rigs/layer), so the ink
@@ -394,7 +389,7 @@ local stage = panel {
     child = rect {
         width = "fill", height = "fill",
         children = (function()
-            local kids = { catcher, ink, rect { width = W, height = H, hittable = false, children = letters } }
+            local kids = { catcher, paper_collar, ink, rect { width = W, height = H, hittable = false, children = letters } }
             for _, h in ipairs(hits) do kids[#kids + 1] = h end
             return kids
         end)(),
@@ -409,7 +404,7 @@ local paper = panel {
     child = shader {
         width = W, height = H,
         source = mantle.config_dir .. "/shaders/paper.frag",
-        params = { paper = { 0xf3 / 255, 0xee / 255, 0xe3 / 255 }, grain = 0.075, fibre = 0.05, vignette = 0.09 },
+        params = pal:map(function(p) return { paper = Pal.rgb(p.paper), grain = p.grain, fibre = p.fibre, vignette = 0.09 } end),
     },
 }
 
