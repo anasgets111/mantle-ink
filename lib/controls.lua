@@ -317,8 +317,15 @@ end
 --          on_select = fn(i, item), rules = true, ... }
 -- Optional: max (slots; default #items of a table, else 6), row_h (46), size (20), trailing
 -- (fn(i, item_signal, pal, w, row_h) -> nodes drawn in the row's space, at its right, such as a
--- strength glyph; leaves 46 px for them). Default box 360 wide, max * row_h tall. Up and Down on a
--- focused row move the selection and the focus.
+-- strength glyph; leaves 46 px for them), leading (fn(i, item_signal, pal, row_h) -> nodes drawn
+-- before the name, such as an icon; `lead_w` px, default 34, are kept for them), detail_max (the
+-- detail's widest, default 140), keys (false: the rows take the pointer only, with no name, focus
+-- or keys, so a field elsewhere on the surface keeps Tab and the arrows), on_wheel (each row's
+-- wheel handler, fn(rect, steps)). Default box 360 wide,
+-- max * row_h tall. Up and Down on a focused row move the selection and the focus.
+--
+-- The name and the detail share one row: the detail takes its own width up to detail_max, the name
+-- the rest, and each elides at its end rather than running into the other or out of its box.
 function C.rows(o)
     local pal = o.pal
     local items = computed({ o.items }, function(t) return t or {} end)
@@ -327,7 +334,9 @@ function C.rows(o)
     local b = box_of(o, 360, max * RH)
     local id = o.id
     local MX, NAME_X = 12, 36
+    local LEAD = o.leading and (o.lead_w or 34) or 0
     local right = b.w - (o.trailing and 46 or 0)
+    local keys = o.keys ~= false
     local function row_y(i) return (i - 0.5) * RH end
     local count = items:map(function(t) return #t end)
     local sel = computed({ o.selected, count }, function(s, n) s = tonumber(s) or 0; return (s >= 1 and s <= n) and s or 0 end)
@@ -401,11 +410,27 @@ function C.rows(o)
             local over = h.row == i
             return { op = (s == i or over) and 1 or 0.8, press = over and h.look == "press" }
         end)
+        local size = o.size or 20
+        local function cell(content, sz, extra)
+            local t = { content = content, font = Pen.SERIF, font_size = sz, foreground = Pen.role(pal, "pen"),
+                elide = "end", align_v = "center", translate = { x = 0, y = sz * Pen.OPTICAL } }
+            for k, v in pairs(extra) do t[k] = v end
+            return t
+        end
         local row = {
-            Pen.label(pal, item:map(function(it) return it and it.text or "" end), NAME_X, RH / 2, o.size or 20, { width = right - NAME_X - 8 }),
-            Pen.label(pal, item:map(function(it) return it and it.detail or "" end), right - 4, RH / 2, 16,
-                { italic = true, align = "end", width = 140, opacity = 0.62 }),
+            row { width = right - 4 - NAME_X - LEAD, height = RH, translate = { x = NAME_X + LEAD, y = 0 }, spacing = 12,
+                hittable = false, children = {
+                    rect { width = "fill", height = RH, children = { text(cell(item:map(function(it) return it and it.text or "" end),
+                        size, { width = "fill" })) } },
+                    rect { height = RH, max_width = o.detail_max or 140, opacity = 0.62, children = {
+                        text(cell(item:map(function(it) return it and it.detail or "" end), 16,
+                            { italic = true, max_width = o.detail_max or 140 })) } },
+                } },
         }
+        if o.leading then
+            row[#row + 1] = rect { width = LEAD, height = RH, translate = { x = NAME_X - 6, y = 0 }, hittable = false,
+                children = o.leading(i, item, pal, RH) }
+        end
         if o.trailing then
             for _, n in ipairs(o.trailing(i, item, pal, b.w, RH)) do row[#row + 1] = n end
         end
@@ -424,8 +449,7 @@ function C.rows(o)
         end
         local n = {
             width = b.w, height = RH, translate = { x = at.x + b.x, y = at.y + b.y + (i - 1) * RH },
-            hover = hovers[i], focus_visible = focus[i], focus_ring = false, focus_target = targets[i],
-            accessible_name = item:map(function(it) return it and it.text or "" end),
+            hover = hovers[i],
             visible = computed({ count, o.visible == nil and true or o.visible }, function(c, v) return v and i <= c end),
             on_press = function(_, button) if button == "left" then press:set(i) end end,
             on_hover = function(inside) if not inside and press:get() == i then press:set(0) end end,
@@ -435,12 +459,17 @@ function C.rows(o)
                 local t = items:get() or {}
                 if t[i] then o.on_select(i, t[i]) end
             end,
-            on_key = function(k)
+        }
+        n.on_wheel = o.on_wheel
+        if keys then
+            n.focus_visible, n.focus_ring, n.focus_target = focus[i], false, targets[i]
+            n.accessible_name = item:map(function(it) return it and it.text or "" end)
+            n.on_key = function(k)
                 if k.name == "Down" then return go(i + 1) end
                 if k.name == "Up" then return go(i - 1) end
                 return false
-            end,
-        }
+            end
+        end
         hits[#hits + 1] = rect(n)
     end
     return face(b, kids), hits

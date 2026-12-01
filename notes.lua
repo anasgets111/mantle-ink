@@ -109,6 +109,10 @@ end
 -- True while an open card (a popup, the OSD) covers the stack's place: then its cards dry back and
 -- new ones wait, unseen, to drip once it closes. Built by N.build.
 local yielding = nil
+-- The stack's buttons are keyboard controls only while it shows: a yielded card is merely
+-- unhittable, which leaves its buttons in the Tab order, and a named control anywhere on the stage
+-- takes Tab from the launcher's field (launcher.lua; the stack yields to the launcher wherever it is).
+local buttons_on = nil
 local function yields() return yielding ~= nil and yielding:get() == true end
 
 local function fits(h, off)
@@ -395,7 +399,7 @@ local function card_face(e)
             local bw = math.floor(#it.text * 21 * 0.5 + 28)
             if x + bw > w - 24 then break end
             local f, hs = C.button { id = "note-" .. m .. "-a" .. i, pal = Lt.pal, text = it.text,
-                box = { x = x, y = 132, w = bw, h = 44 }, on_click = it.run }
+                box = { x = x, y = 132, w = bw, h = 44 }, on_click = it.run, visible = buttons_on }
             faces[#faces + 1] = f
             for _, hit in ipairs(hs) do hits[#hits + 1] = hit end
             x = x + bw + 8
@@ -504,7 +508,7 @@ local function history(c, is_open)
         if r.kind == "app" then
             local bid = "nh-mute-" .. Pen.seed(r.app) .. "-" .. #r.app
             local f, hs = C.button { id = bid, pal = Lt.pal, text = r.muted and "unmute" or "mute", size = 16,
-                box = { x = LW - 92, y = 6, w = 86, h = 32 },
+                box = { x = LW - 92, y = 6, w = 86, h = 32 }, visible = is_open,
                 on_click = function() set_muted(r.app, not r.muted) end }
             local kids = {
                 label(r.app .. (r.muted and "  · muted" or ""), 14, 24, 16, { italic = true, opacity = 0.6, width = LW - 120, spacing = 0.6 }),
@@ -598,6 +602,7 @@ function N.build(o)
         return osd == true and blocking(o.osd_card)
     end, false)
     yielding:on_change(function(y) if not y then refresh() end end)
+    buttons_on = yielding:map(function(y) return not y end)
 
     -- The server's DND follows quiet hours; muted apps are told again on every evaluation.
     local function apply_quiet(q)

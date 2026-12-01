@@ -68,10 +68,16 @@ function M.count()
     return n
 end
 
--- Icon `n` (a theme name or a path) in one ink of role `role` (default "pen"), `size` px square.
+-- Icon `n` (a theme name or a path, or a signal of one) in one ink of role `role` (default "pen"),
+-- `size` px square.
 function M.ink(n, size, role)
     role = role or "pen"
-    local name = ready:map(function() return M.pick(n) end)
+    local name
+    if type(n) == "userdata" then
+        name = computed({ ready, n }, function(_, v) return M.pick(v) end)
+    else
+        name = ready:map(function() return M.pick(n) end)
+    end
     return rect {
         width = size, height = size, hittable = false,
         children = { icon { name = name, size = size } },

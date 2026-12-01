@@ -22,6 +22,7 @@ local Paper = require("paper")
 local Cards = require("cards.settings")
 local NT = require("notes")
 local OSD = require("osd")
+local Launcher = require("launcher")
 local BLUR = 8
 
 -- ponytail: one global for what must outlive an in-place reload: the edge on screen and the move
@@ -248,16 +249,10 @@ local CAL = G.card(REST_EDGE, AN.cal[1], AN.cal[2], P.CAL_W, P.CAL_H, W, H)
 for _, node in ipairs(P.bloom("cal", CAL, cal.open, FILL, I.seen)) do blobs[#blobs + 1] = node end
 local cal_letters, cal_hits, cal_key = P.calendar(CAL, cal)
 
--- The launcher: from its search glyph on the stroke, or `mantle toggle pop launch` from a keybind.
-local lc = {
-    open = pop:map(function(p) return p == "launch" end), entries = F.apps, press = press,
-    query = state("launch_query", ""), sel = state("launch_sel", 1),
-    launch = function(e) F.launch(e); pop:set("") end,
-}
-local LAUNCH = G.card(REST_EDGE, AN.launch[1], AN.launch[2], P.LAUNCH_W, P.LAUNCH_H, W, H)
-for _, node in ipairs(P.bloom("launch", LAUNCH, lc.open, FILL, I.seen)) do blobs[#blobs + 1] = node end
-local launch_letters, launch_hits, launch_key, launch_reset = P.launcher(LAUNCH, lc)
-pop:on_change(function(cur) if cur == "launch" then launch_reset() end end)
+-- The launcher (launcher.lua): from its search glyph on the stroke, or `mantle toggle pop launch`
+-- from a keybind.
+local LN = Launcher.build { pop = pop, edge = REST_EDGE, W = W, H = H, anchor = AN.launch, fill = FILL, seen = I.seen }
+for _, node in ipairs(LN.blobs) do blobs[#blobs + 1] = node end
 
 -- The status glyphs' states (lib/glyphs.lua), for the stroke and quick settings. `beat` replays
 -- the battery's run-dry shiver at 5 % and under, every 4 s, unless the system asks for reduced
@@ -285,8 +280,11 @@ local function letters_fade(e)
     local shown = (I.edge == e)
     return shown, (shown and playing()) and math.floor(math.max(0, (MV.def.letters_in - elapsed) * 1000)) or 0
 end
+-- It yields to the launcher wherever the two hang (the whole screen as its card): the launcher's
+-- field holds the keyboard, and the stack's buttons would take Tab from it.
 local NOTES = NT.build { edge = REST_EDGE, on_screen = I.edge, W = W, H = H, pal = pal, fill = FILL, seen = I.seen,
-    letters = letters_fade, popups = { cal = CAL, launch = LAUNCH, qs = QS }, osd_open = osd_open, osd_card = osd_card }
+    letters = letters_fade, popups = { cal = CAL, launch = { x = 0, y = 0, w = W, h = H }, qs = QS }, osd_open = osd_open,
+    osd_card = osd_card }
 for _, node in ipairs(NOTES.ink) do blobs[#blobs + 1] = node end
 
 -- The ink pass: both days' params, blended by `progress`, which fades with the fills (rigs/night:
@@ -331,7 +329,7 @@ for _, e in ipairs({ "top", "left", "bottom" }) do
 end
 for _, m in ipairs(mark_layers) do letters[#letters + 1] = m end
 letters[#letters + 1] = P.letters(cal.open, cal_letters)
-letters[#letters + 1] = P.letters(lc.open, launch_letters)
+letters[#letters + 1] = LN.letters
 for _, l in ipairs(cards.letters) do letters[#letters + 1] = l end
 for _, m in ipairs(NOTES.marks) do letters[#letters + 1] = m end
 letters[#letters + 1] = osd_letters
@@ -364,7 +362,7 @@ for _, h in ipairs(ws_hits) do hits[#hits + 1] = h end
 for _, h in ipairs(cal_hits) do hits[#hits + 1] = h end
 for _, h in ipairs(NOTES.hits) do hits[#hits + 1] = h end
 hits[#hits + 1] = NOTES.face
-for _, h in ipairs(launch_hits) do hits[#hits + 1] = h end
+for _, h in ipairs(LN.hits) do hits[#hits + 1] = h end
 for _, h in ipairs(cards.hits) do hits[#hits + 1] = h end
 
 -- For tests and scripts (`mantle call world`): the settings this evaluation applied, the edge on
@@ -404,7 +402,7 @@ local stage = panel {
     on_escape = function() pop:set(""); NOTES.cancel() end,
     on_key = function(k)
         if pop:get() == "cal" then return cal_key(k) end
-        if pop:get() == "launch" then return launch_key(k) end
+        if pop:get() == "launch" then return LN.key(k) end
         if pop:get() == "notes" then return NOTES.key(k) end
         return cards.key(pop:get(), k)
     end,
