@@ -11,10 +11,11 @@ M.LEAVE_MS = 420
 
 M.shown = state("ws_shown", {})
 
--- The screen the shell draws on (the first, as everything else in the shell); its workspaces.
+-- The screen the shell draws on (screen.lua: the settings' `screen`, else the first); its
+-- workspaces.
 local function output(w)
-    local screen = mantle.screens:get()[1]
-    for _, o in ipairs(w.outputs or {}) do if screen and o.name == screen.name then return o end end
+    local name = require("screen").name
+    for _, o in ipairs(w.outputs or {}) do if name and o.name == name then return o end end
     return (w.outputs or {})[1]
 end
 

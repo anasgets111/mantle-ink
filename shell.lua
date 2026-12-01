@@ -17,6 +17,8 @@ local WS = require("ws")
 local D = require("drops")
 local Lt = require("letters")
 local P = require("popups")
+local Sc = require("screen")
+local Paper = require("paper")
 local BLUR = 8
 
 -- ponytail: one global for what must outlive an in-place reload: the edge on screen and the move
@@ -44,9 +46,9 @@ if type(S.gaps) ~= "number" or S.gaps ~= S.gaps or S.gaps < 0 or S.gaps > 64 the
 local pal = Pal.of(S.ink)
 local FILL = Pal.role(pal, "fill")
 
--- The frame the ink lives in: the first screen, or 1920x1200 while none is known.
-local screen = mantle.screens:get()[1]
-local W, H = screen and screen.width or 1920, screen and screen.height or 1200
+-- The frame the ink lives in: the one screen (screen.lua: the settings' `screen`, else the first),
+-- or 1920x1200 while none is known. Every surface goes on it (`output = Sc.output`).
+local W, H = Sc.W, Sc.H
 
 -- The popup open now ("" for none): `cal`. One at a time; `mantle toggle pop cal` works.
 local pop = state("pop", "")
@@ -383,6 +385,7 @@ action("world", function()
         night = Pal.night:get(), reduced = Pal.reduced_motion:get(), turning = Pal.turning:get(),
         scheme = a and a.color_scheme or nil, note_at = NOTE:get() and { NOTE:get().x, NOTE:get().y } or nil,
         zones = { top = Z.top:get(), left = Z.left:get(), bottom = Z.bottom:get(), right = Z.right:get() },
+        screen = Sc.report(), wallpaper = Paper.report(),
         error = load_err, rescue = (r and r.is_rescue) and (r.error_log or "rescue") or nil }
 end)
 
@@ -391,6 +394,7 @@ end)
 local stage = panel {
     id = "stage",
     layer = "top",
+    output = Sc.output,
     anchor = { top = true, bottom = true, left = true, right = true },
     exclusive_zone = "ignore",
     keyboard_interactivity = pop:map(function(p) return p ~= "" and "exclusive" or "none" end),
@@ -411,16 +415,14 @@ local stage = panel {
     },
 }
 
+-- The paper, and the wallpaper drawn on it when the settings name one (paper.lua).
 local paper = panel {
     id = "paper",
     layer = "background",
+    output = Sc.output,
     anchor = { top = true, bottom = true, left = true, right = true },
     exclusive_zone = "ignore",
-    child = shader {
-        width = W, height = H,
-        source = mantle.config_dir .. "/shaders/paper.frag",
-        params = Pal.paper_params(), progress = Pal.progress, animate = { progress = Pal.fade },
-    },
+    child = Paper.node({ W = W, H = H, wallpaper = S.wallpaper, ink = S.ink }),
 }
 
 local function edge_panel(name, anchor)
@@ -428,6 +430,7 @@ local function edge_panel(name, anchor)
     return panel {
         id = "edge-" .. name,
         layer = "top",
+        output = Sc.output,
         anchor = anchor,
         width = (not across) and 1 or nil,
         height = across and 1 or nil,
