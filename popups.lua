@@ -294,7 +294,11 @@ function P.calendar(c, S)
     local function row_y(row) return cal_y(c, row) end
     local function view_at(today, off)
         local ty, tm, td = today:match("^(%d+)-(%d+)-(%d+)$")
-        ty, tm, td = tonumber(ty) or 2026, tonumber(tm) or 11, tonumber(td) or 19
+        if not ty then
+            local d = os.date("*t") -- no date yet (the clock's first push): today as Lua reads it
+            ty, tm, td = d.year, d.month, d.day
+        end
+        ty, tm, td = tonumber(ty), tonumber(tm), tonumber(td)
         local y, m = shifted(ty, tm, off)
         local days, col = month_shape(y, m)
         return { y = y, m = m, off = off, days = days, col = col,

@@ -12,7 +12,7 @@ local K = require("cards.kit")
 local M = {}
 
 M.W, M.H = 440, 480
-local ROWS, RH = 6, 44
+local ROWS, RH = 6, 44 -- rows shown; the list scrolls through every device
 
 local BUSY = { pairing = "pairing…", connecting = "connecting…", disconnecting = "leaving…" }
 
@@ -22,7 +22,8 @@ local function by_name(a, b)
     return a.mac < b.mac
 end
 
--- Stand-ins (cards/kit.lua's K.feed): one device of each kind, and one new without a name.
+-- Stand-ins (cards/kit.lua's K.feed): one device of each kind, one new without a name, and six more
+-- new ones, so the list scrolls.
 function M.FAKE(b)
     local o = {}
     for k, v in pairs(b) do o[k] = v end
@@ -31,6 +32,10 @@ function M.FAKE(b)
     o.paired_devices = { { mac = "00:00:00:00:00:02", name = "Test keyboard", category = "keyboard", blocked = false } }
     o.discovered_devices = { { mac = "00:00:00:00:00:03", name = "Test phone", blocked = false },
         { mac = "00:00:00:00:00:04", name = "", blocked = false } }
+    for i, name in ipairs({ "Test speaker", "Test watch", "Test mouse", "Test tablet", "Test TV", "Test car" }) do
+        o.discovered_devices[#o.discovered_devices + 1] = { mac = string.format("00:00:00:00:00:%02d", 10 + i), name = name,
+            blocked = false }
+    end
     return o
 end
 
@@ -46,12 +51,11 @@ function M.build(ctx)
     local devices = K.over(seen, function(b)
         local out = {}
         if not b.available then return out end
-        local function put(list, kind, upto)
+        local function put(list, kind)
             local l = {}
             for _, d in ipairs(list or {}) do l[#l + 1] = d end
             table.sort(l, by_name)
             for _, d in ipairs(l) do
-                if #out >= upto then return end
                 local detail = BUSY[d.busy or ""]
                 if not detail then
                     if kind == "connected" then detail = d.battery and string.format("%d %%", d.battery) or "connected"
@@ -62,20 +66,19 @@ function M.build(ctx)
                     kind = kind, name = d.name, busy = d.busy }
             end
         end
-        -- New devices keep up to 3 rows whatever is known, so Pair stays in reach.
-        local known = #(b.connected_devices or {}) + #(b.paired_devices or {})
-        local room = ROWS - math.min(#(b.discovered_devices or {}), 3)
-        local cap = math.min(known, room)
-        put(b.connected_devices, "connected", cap)
-        put(b.paired_devices, "paired", cap)
-        put(b.discovered_devices, "new", ROWS)
+        put(b.connected_devices, "connected")
+        put(b.paired_devices, "paired")
+        put(b.discovered_devices, "new")
         return out
     end, {})
     local pick = state("bt_pick", "")
-    local sel = computed({ devices, pick }, function(list, p)
+    -- The pick's index in the whole list; the rows show a window of it (C.window).
+    local sel_all = computed({ devices, pick }, function(list, p)
         local _, i = K.find(list, function(d) return d.mac == p end)
         return i or 0
     end)
+    local win = C.window { id = "bt-list", items = devices, rows = ROWS }
+    local sel = win.slot(sel_all)
     local picked = computed({ devices, pick }, function(list, p) return K.find(list, function(d) return d.mac == p end) or false end)
 
     -- Discovery this card started (named state, so a reload still knows to stop it).
@@ -95,6 +98,7 @@ function M.build(ctx)
             local list = devices:get() or {}
             local cur = list[1]
             pick:set(cur and cur.mac or "")
+            win.top:set(1)
         elseif ours:get() and ctx.pop:get() ~= "ask" then
             scan(false)
         end
@@ -116,10 +120,12 @@ function M.build(ctx)
         if b.discoverable then s = s .. "  ·  visible" end
         return s
     end, "")
-    faces[#faces + 1] = K.text(status, 52, 98, 17, { italic = true, width = w - 92, opacity = 0.7 })
+    faces[#faces + 1] = K.text(status, 52, 98, 17, { italic = true, width = w - 182, opacity = 0.7, elide = true })
+    -- Where the window is in a list longer than the rows.
+    faces[#faces + 1] = K.text(win.range, w - 40, 98, 15, { italic = true, align = "end", width = 90, opacity = 0.55 })
     faces[#faces + 1] = K.rule(40, w - 40, 122)
 
-    add(C.rows { id = "bt-list", pal = K.pal, items = devices, selected = sel, max = ROWS, row_h = RH, size = 20,
+    add(C.rows { id = "bt-list", pal = K.pal, items = win.items, window = win, selected = sel, max = ROWS, row_h = RH, size = 20,
         box = { x = 4, y = 130, w = w - 36, h = ROWS * RH }, at = at, visible = open,
         on_select = function(_, d) pick:set(d.mac) end })
     faces[#faces + 1] = K.text(computed({ devices, power }, function(list, on)
@@ -164,8 +170,10 @@ function M.build(ctx)
         local n = k.name
         local list = devices:get() or {}
         if n == "Down" or n == "Up" then
-            local i = sel:get() + (n == "Down" and 1 or -1)
-            if list[i] then pick:set(list[i].mac) end
+            local i = sel_all:get() + (n == "Down" and 1 or -1)
+            if list[i] then pick:set(list[i].mac); win.reveal(i) end
+        elseif n == "Page_Down" or n == "Page_Up" then
+            win.scroll(n == "Page_Down" and ROWS or -ROWS)
         elseif n == "Return" or n == "KP_Enter" then go()
         elseif n == "BackSpace" then ctx.pop:set("qs")
         else return false end

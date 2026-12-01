@@ -14,12 +14,14 @@ local K = require("cards.kit")
 local M = {}
 
 M.W, M.H = 440, 624
-local ROWS, RH = 6, 44
+local ROWS, RH = 6, 44 -- rows shown; the list scrolls through every network in range
 local VPNS = 2
 
 local function dev(n) return n and (n.wifi_devices or {})[1] end
 
--- Stand-ins (cards/kit.lua's K.feed): four networks and two VPN profiles.
+-- Stand-ins (cards/kit.lua's K.feed): fourteen networks (more than the rows, so the list scrolls) and
+-- two VPN profiles.
+local MORE_FAKE = { "Aspen", "Birch", "Cedar", "Elder", "Fir guest", "Hazel", "Juniper", "Larch", "Maple-5G", "Willow" }
 function M.FAKE(n)
     local o = {}
     for k, v in pairs(n) do o[k] = v end
@@ -31,6 +33,10 @@ function M.FAKE(n)
             { ssid = "Café guest", active = false, saved = false, secure = false, strength = 47, band = "2.4 GHz" },
             { ssid = "Rowan", active = false, saved = false, secure = true, strength = 24, band = "5 GHz" },
         } } }
+    for i, name in ipairs(MORE_FAKE) do
+        local l = o.wifi_devices[1].available_networks
+        l[#l + 1] = { ssid = name, active = false, saved = false, secure = i % 3 ~= 0, strength = 22 - i, band = "2.4 GHz" }
+    end
     o.vpns = { { id = "Office", uuid = "test-vpn-1", kind = "vpn", active = true, activating = false },
         { id = "Home WireGuard", uuid = "test-vpn-2", kind = "wireguard", active = false, activating = false } }
     return o
@@ -51,7 +57,7 @@ function M.build(ctx)
         local d, out = dev(n), {}
         if not d or not n.wifi_enabled then return out end
         for _, ap in ipairs(d.available_networks or {}) do
-            if ap.ssid ~= "" and #out < ROWS then
+            if ap.ssid ~= "" then
                 local detail = ap.active and "joined" or (n.connecting_ssid == ap.ssid and "joining…")
                     or (ap.saved and "saved") or (not ap.secure and "open") or ""
                 out[#out + 1] = { text = K.short(ap.ssid, 22), detail = detail, ssid = ap.ssid, saved = ap.saved,
@@ -61,17 +67,23 @@ function M.build(ctx)
         return out
     end, {})
     local pick = state("wifi_pick", "")
-    local sel = computed({ nets, pick }, function(list, p)
+    -- The pick's index in the whole list; the rows show a window of it (C.window).
+    local sel_all = computed({ nets, pick }, function(list, p)
         local _, i = K.find(list, function(e) return e.ssid == p end)
         return i or 0
     end)
+    local win = C.window { id = "wifi-list", items = nets, rows = ROWS }
+    local sel = win.slot(sel_all)
     local picked = computed({ nets, pick }, function(list, p) return K.find(list, function(e) return e.ssid == p end) or false end)
     -- Opening picks the joined network, or the strongest; scanning starts at once.
     open:on_change(function(o)
         if not o then return end
         local list = nets:get() or {}
-        local cur = K.find(list, function(e) return e.active end) or list[1]
+        local cur, i = K.find(list, function(e) return e.active end)
+        if not cur then cur, i = list[1], 1 end
         pick:set(cur and cur.ssid or "")
+        win.top:set(1)
+        win.reveal(i)
         Act.run("wifi.scan", function() net:scan() end)
     end)
 
@@ -95,7 +107,9 @@ function M.build(ctx)
         if n.ssid == "Ethernet" then return "Wired" end
         return "Not joined"
     end, "")
-    faces[#faces + 1] = K.text(status, 52, 98, 17, { italic = true, width = w - 92, opacity = 0.7 })
+    faces[#faces + 1] = K.text(status, 52, 98, 17, { italic = true, width = w - 182, opacity = 0.7, elide = true })
+    -- Where the window is in a list longer than the rows.
+    faces[#faces + 1] = K.text(win.range, w - 40, 98, 15, { italic = true, align = "end", width = 90, opacity = 0.55 })
     faces[#faces + 1] = K.rule(40, w - 40, 122)
 
     -- The list, its strength glyphs at the right.
@@ -106,7 +120,7 @@ function M.build(ctx)
                 return { kind = "wifi", tier = Gl.signal_tier(e.strength), vpn = false }
             end), Lt.pal, { fade = Lt.GLYPH_FADE }) } } }
     end
-    add(C.rows { id = "wifi-list", pal = K.pal, items = nets, selected = sel, max = ROWS, row_h = RH, size = 20,
+    add(C.rows { id = "wifi-list", pal = K.pal, items = win.items, window = win, selected = sel, max = ROWS, row_h = RH, size = 20,
         box = { x = 4, y = 130, w = w - 36, h = ROWS * RH }, at = at, visible = open, trailing = strength,
         on_select = function(_, e) pick:set(e.ssid) end })
     faces[#faces + 1] = K.text(computed({ nets, radio_on }, function(list, on)
@@ -182,8 +196,10 @@ function M.build(ctx)
         local n = k.name
         local list = nets:get() or {}
         if n == "Down" or n == "Up" then
-            local i = sel:get() + (n == "Down" and 1 or -1)
-            if list[i] then pick:set(list[i].ssid) end
+            local i = sel_all:get() + (n == "Down" and 1 or -1)
+            if list[i] then pick:set(list[i].ssid); win.reveal(i) end
+        elseif n == "Page_Down" or n == "Page_Up" then
+            win.scroll(n == "Page_Down" and ROWS or -ROWS)
         elseif n == "Return" or n == "KP_Enter" then go()
         elseif n == "BackSpace" then ctx.pop:set("qs")
         else return false end

@@ -9,6 +9,8 @@
 -- halo and screen-fixed grain (shaders/ink.frag). Colour rides in the fills. Saving `settings.lua`
 -- with a new `edge` compiles a move (lib/moves.lua) into keyframes. The workspaces are beads in the
 -- stroke whose drops drip out on demand (drops.lua), one per real workspace (ws.lua).
+-- Reduced motion: only fades play (calm.lua wraps the node constructors, so it comes first).
+require("calm")
 local G, Mv = require("lib.geom"), require("lib.moves")
 local Pal = require("lib.palette")
 local Gl = require("lib.glyphs")
@@ -29,6 +31,7 @@ local Tips = require("tips")
 local Session = require("session")
 local Marks = require("marks")
 local Capture = require("capture")
+local Refit = require("refit")
 local BLUR = 8
 
 -- ponytail: one global for what must outlive an in-place reload: the edge on screen and the move
@@ -90,7 +93,7 @@ local now = mantle.clock:now()
 if I.edge == nil then I.edge, I.gen, I.seen = "none", 0, {} end
 if S.edge ~= I.edge then
     I.gen = I.gen + 1
-    local def = Mv.move(I.edge, S.edge)
+    local def = Mv.move(I.edge, S.edge, Pal.reduced_motion:get()) -- a cut under reduced motion
     local ctx = { W = W, H = H, n = WS.n:get(), xr = Strip.xr:get() }
     I.move = { from = I.edge, to = S.edge, gen = I.gen, t0 = now, def = def, keys = Mv.compile(def, ctx, I.gen) }
     I.edge = S.edge
@@ -101,6 +104,8 @@ end
 local MV = I.move
 local function playing() return MV ~= nil and (mantle.clock:now() - MV.t0) < MV.def.T end
 local elapsed = MV and (now - MV.t0) or math.huge
+-- After a move, niri's view may keep a window where an old left zone pinned it (refit.lua).
+Refit.after_move(MV, elapsed, S.gaps)
 
 -- When the move ends, every blob drops its keyframes for plain eased entries.
 local tick = state("ink_tick", 0)
@@ -317,12 +322,11 @@ local CAP = Capture.card { edge = REST_EDGE, W = W, H = H, fill = FILL, seen = I
     at = Marks.anchor(REST_EDGE, "capture", W, H), fallback = { x = AN.qs[1], y = AN.qs[2] } }
 for _, node in ipairs(CAP.blobs) do blobs[#blobs + 1] = node end
 
--- The stack yields to every card over its place. It yields to the launcher wherever the two hang
--- (the whole screen as its card): the launcher's field holds the keyboard, and the stack's buttons
--- would take Tab from it.
+-- The stack yields to every card over its place, the launcher's included; while the launcher is
+-- open its buttons also leave the Tab order (notes.lua), since the launcher's field holds the keyboard.
 local NOTES = NT.build { edge = REST_EDGE, on_screen = I.edge, W = W, H = H, pal = pal, fill = FILL, seen = I.seen,
     letters = letters_fade, popups = (function()
-        local r = { cal = CAL, launch = { x = 0, y = 0, w = W, h = H }, tray = STRIP.menu.card, more = STRIP.more.card,
+        local r = { cal = CAL, launch = LN.card, tray = STRIP.menu.card, more = STRIP.more.card,
             power = SES.card, capture = CAP.card }
         for k, v in pairs(cards.rects) do r[k] = v end
         return r

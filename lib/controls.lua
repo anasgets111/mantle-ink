@@ -321,8 +321,11 @@ end
 -- before the name, such as an icon; `lead_w` px, default 34, are kept for them), detail_max (the
 -- detail's widest, default 140), keys (false: the rows take the pointer only, with no name, focus
 -- or keys, so a field elsewhere on the surface keeps Tab and the arrows), on_wheel (each row's
--- wheel handler, fn(rect, steps)). Default box 360 wide,
--- max * row_h tall. Up and Down on a focused row move the selection and the focus.
+-- wheel handler, fn(rect, steps)), window (a C.window over a longer list: `items` is then its
+-- `items`, the wheel scrolls it, and Up or Down past the first or last row scrolls it a row),
+-- move_selects (false: Up and Down move only the focus, and Return, Space or a click picks; for a
+-- menu, where picking a row acts). Default box 360 wide, max * row_h tall. Up and Down on a focused row move the selection and the
+-- focus.
 --
 -- The name and the detail share one row: the detail takes its own width up to detail_max, the name
 -- the rest, and each elides at its end rather than running into the other or out of its box.
@@ -442,8 +445,17 @@ function C.rows(o)
         }
         local function go(j)
             local t = items:get() or {}
+            local win = o.window
+            if win and (j > #t or j < 1) then
+                local d = j > #t and 1 or -1
+                if win.can(d) then
+                    win.scroll(d)
+                    t = items:get() or {}
+                    j = d > 0 and #t or 1
+                end
+            end
             if j >= 1 and j <= #t then
-                o.on_select(j, t[j])
+                if o.move_selects ~= false then o.on_select(j, t[j]) end
                 targets[j]:request()
             end
             return true
@@ -461,7 +473,7 @@ function C.rows(o)
                 if t[i] then o.on_select(i, t[i]) end
             end,
         }
-        n.on_wheel = o.on_wheel
+        n.on_wheel = o.on_wheel or (o.window and o.window.wheel) or nil
         if keys then
             n.focus_visible, n.focus_ring, n.focus_target = focus[i], false, targets[i]
             n.accessible_name = item:map(function(it) return it and it.text or "" end)
@@ -474,6 +486,54 @@ function C.rows(o)
         hits[#hits + 1] = rect(n)
     end
     return face(b, kids), hits
+end
+
+-- A window of `rows` rows over a longer list, for C.rows (`items = w.items, window = w`): the
+-- rows show the list from `first`, the wheel and the keys move it, and the caller keeps its
+-- selection as an index into the whole list (`w.slot(sel)` is its row, 0 when scrolled away).
+--
+-- C.window { id, items = <signal of the whole list>, rows } returns { items, first (signal, 1-based),
+-- top (the named state behind it), slot(sel) (signal), scroll(d), reveal(i), can(d), wheel (an
+-- on_wheel handler: up is back), range (a signal: "7–12 of 20", "" when it all fits) }. `first` is
+-- clamped to the list, so a list that shrinks (a scan re-sorting) never shows a short window.
+function C.window(o)
+    local rows = o.rows
+    local top = state("ctl_" .. safe(o.id) .. "_top", 1)
+    local function clamp(t, n) return math.max(1, math.min(tonumber(t) or 1, math.max(1, n - rows + 1))) end
+    local w = { top = top, rows = rows }
+    w.first = computed({ o.items, top }, function(l, t) return clamp(t, #(l or {})) end)
+    w.items = computed({ o.items, w.first }, function(l, t)
+        l = l or {}
+        local out = {}
+        for i = t, math.min(#l, t + rows - 1) do out[#out + 1] = l[i] end
+        return out
+    end)
+    local function n() return #(o.items:get() or {}) end
+    function w.scroll(d) top:set(clamp(w.first:get() + d, n())) end
+    function w.can(d)
+        local t = w.first:get()
+        if d > 0 then return t + rows - 1 < n() end
+        return t > 1
+    end
+    function w.reveal(i)
+        if not i or i < 1 then return end
+        local t = w.first:get()
+        if i < t then top:set(i) elseif i > t + rows - 1 then top:set(clamp(i - rows + 1, n())) end
+    end
+    function w.slot(sel)
+        return computed({ sel, w.first }, function(s, t)
+            s = tonumber(s) or 0
+            local k = s - t + 1
+            return (s >= 1 and k >= 1 and k <= rows) and k or 0
+        end)
+    end
+    w.wheel = function(_, steps) w.scroll(steps > 0 and -1 or 1) end
+    w.range = computed({ o.items, w.first }, function(l, t)
+        local k = #(l or {})
+        if k <= rows then return "" end
+        return string.format("%d–%d of %d", t, t + rows - 1, k)
+    end)
+    return w
 end
 
 -- ---------------------------------------------------------------------------------------------

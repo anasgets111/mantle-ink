@@ -91,10 +91,10 @@ function M.build(ctx)
         TEST[t](o)
         return o
     end)
-    local c, open, blobs = K.card(ctx, "updates", M.W, M.H)
-    local at = { x = c.x, y = c.y }
+    -- From the updates mark on the stroke while it shows (cards/settings.lua), else the glyphs.
+    local c, open, blobs = K.card_at(ctx, "updates", M.W, M.H, ctx.marks.updates)
+    local at = { x = 0, y = 0 }
     local faces, hits, add = K.collector()
-    hits[1] = K.swallow(c, open)
     local w = M.W
 
     local pkgs = K.over(seen, function(u)
@@ -221,8 +221,8 @@ function M.build(ctx)
         return true
     end
     open:on_change(function(o) if o then off:set(0) end end)
-    return { open = open, blobs = blobs, letters = K.letters(c, open, faces), hits = hits, key = key, card = c, count = n,
-        busy = busy }
+    return { open = open, blobs = blobs, letters = K.letters_at(c, open, faces), hits = { K.hits_at(c, open, M.W, M.H, hits) },
+        key = key, card = c, count = n, busy = busy }
 end
 
 return M

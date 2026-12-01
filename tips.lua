@@ -120,7 +120,9 @@ function M.stroke_sources(o)
         end, false))
     end
     -- The beads and their dripped drops, by drops.lua's pool: slot j, or on the dock the j-th bead
-    -- from its right end.
+    -- from its right end. One source for them all: which slot the pointer is on, then that one
+    -- workspace's words. (One `computed` per slot, each over the workspaces, cost 4.2 ms of CPU on a
+    -- workspace push in the live log: every slot redid its lookup, and the tip read all of them.)
     local names = mantle.workspaces:map(function(w)
         local o2 = {}
         for _, out_ in ipairs((w and w.outputs) or {}) do
@@ -128,24 +130,29 @@ function M.stroke_sources(o)
         end
         return o2
     end, {})
-    local function ws_info(j)
-        return computed({ WS.shown, WS.n, names }, function(s, n, nm)
-            local i = edge == "bottom" and ((n or 0) - 1 - j) or j
-            local e = (s and i >= 0) and WS.at_slot(s, i) or nil
-            if not e then return false end
-            local x, y = G.bead(edge, i, e.n, W, H)
-            local m = nm[tostring(e.id)] or {}
-            local t = m.name or ("Workspace " .. tostring(m.number or (i + 1)))
-            if m.name and m.number then t = m.number .. "  ·  " .. m.name end
-            if e.urg then t = t .. "  ·  urgent" elseif not e.pop then t = t .. "  ·  empty" end
-            return { text = t, x = x, y = y, deep = true }
-        end, false)
-    end
+    local hv = {}
     for j = 0, G.slots(edge, W, H) - 1 do
-        local info = ws_info(j)
-        add("bead" .. j, hover("ws-bead-" .. j), info)
-        add("drop" .. j, hover("ws-drop-" .. j), info)
+        hv[#hv + 1] = hover("ws-bead-" .. j)
+        hv[#hv + 1] = hover("ws-drop-" .. j)
     end
+    -- The slot under the pointer, -1 for none.
+    local at = computed(hv, function(...)
+        local hs = { ... }
+        for k = 1, #hs do if hs[k] then return (k - 1) // 2 end end
+        return -1
+    end, -1)
+    add("bead", at:map(function(j) return j >= 0 end), computed({ at, WS.shown, WS.n, names }, function(j, s, n, nm)
+        if j < 0 then return false end
+        local i = edge == "bottom" and ((n or 0) - 1 - j) or j
+        local e = (s and i >= 0) and WS.at_slot(s, i) or nil
+        if not e then return false end
+        local x, y = G.bead(edge, i, e.n, W, H)
+        local m = nm[tostring(e.id)] or {}
+        local t = m.name or ("Workspace " .. tostring(m.number or (i + 1)))
+        if m.name and m.number then t = m.number .. "  ·  " .. m.name end
+        if e.urg then t = t .. "  ·  urgent" elseif not e.pop then t = t .. "  ·  empty" end
+        return { text = t, x = x, y = y, deep = true }
+    end, false))
     return out
 end
 

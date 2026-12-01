@@ -233,12 +233,27 @@ local function intro(to)
     }
 end
 
-function M.move(from, to)
-    if from == "none" then return intro(to) end
+-- Under reduced motion (`calm`, shell.lua) a move is a cut: the ink is at the destination's rest at
+-- once (calm.lua drops the keyframes anyway), the exclusive zones go straight to the new edge's
+-- (no "mid" or "hold" step, so the windows shift once), the beads are there at once and the
+-- lettering fades in after a beat.
+M.CUT_T, M.CUT_LETTERS = 0.1, 0.25
+local function cut(d)
+    return {
+        T = M.CUT_T, drip = 0, letters_out = 0, letters_in = M.CUT_LETTERS,
+        zones = { { 0, "to" } },
+        frame = function(_, ctx) return d.frame(d.T, ctx) end,
+    }
+end
+
+function M.move(from, to, calm)
+    local d
     local pair = from .. ">" .. to
-    if pair == "top>left" or pair == "left>top" then return turn_tl(from, to) end
-    if pair == "left>bottom" or pair == "bottom>left" then return turn_bl(from, to) end
-    return gather(from, to)
+    if from == "none" then d = intro(to)
+    elseif pair == "top>left" or pair == "left>top" then d = turn_tl(from, to)
+    elseif pair == "left>bottom" or pair == "bottom>left" then d = turn_bl(from, to)
+    else d = gather(from, to) end
+    return calm and cut(d) or d
 end
 
 -- Node properties for one blob shape: pills are rects with radius 8192 (held to half the short

@@ -25,6 +25,34 @@ function K.card(ctx, name, w, h)
     return c, open, P.bloom(name, c, open, ctx.fill, ctx.seen)
 end
 
+-- A card hanging from a mark of its own on the stroke (marks.lua's `anchor`: a signal of { x, y },
+-- or false while the mark isn't shown); from the glyphs' neck (`ctx.anchor`) while it isn't. The
+-- rect is a signal: the faces and hits go in `K.letters_at` and `K.hits_at`, which follow it.
+function K.card_at(ctx, name, w, h, mark)
+    local c = mark:map(function(m)
+        local ax, ay = ctx.anchor[1], ctx.anchor[2]
+        if m then ax, ay = math.floor(m.x + 0.5), math.floor(m.y + 0.5) end
+        return G.card(ctx.edge, ax, ay, w, h, ctx.W, ctx.H, 0.8)
+    end)
+    local open = ctx.pop:map(function(p) return p == name end)
+    return c, open, P.bloom(name, c, open, ctx.fill, ctx.seen)
+end
+
+-- The faces of a `K.card_at` card, as K.letters'.
+function K.letters_at(c, open, faces)
+    return P.letters(open, { rect { width = 0, height = 0, translate = c:map(function(v) return { x = v.x, y = v.y } end),
+        hittable = false, children = faces } })
+end
+
+-- The hit areas of a `K.card_at` card (built with `at = { x = 0, y = 0 }`), as one node following
+-- it; the first swallows a click on the card between its controls.
+function K.hits_at(c, open, w, h, hits)
+    local kids = { rect { width = w, height = h, visible = open, on_click = function() end, on_wheel = function() end } }
+    for _, x in ipairs(hits) do kids[#kids + 1] = x end
+    return rect { width = 0, height = 0, translate = c:map(function(v) return { x = v.x, y = v.y } end), visible = open,
+        children = kids }
+end
+
 -- The card's faces as one lettering node: lands once the ink has spread, leaves as it dries.
 function K.letters(c, open, faces)
     return P.letters(open, { rect { width = c.w, height = c.h, translate = { x = c.x, y = c.y }, hittable = false,

@@ -52,6 +52,12 @@ function M.model(o)
             for i, t in ipairs(tray) do
                 if L.tray[i] then add("tray", t, L.tray[i], L.pt) else rest[#rest + 1] = { kind = "tray", item = t } end
             end
+            -- Marks a full rail left out (geom.lua's `mark_out`) are rows in the "more" card too.
+            local names = {}
+            for _, m in ipairs(marks or {}) do names[m.k] = m.name end
+            for _, k in ipairs(L.mark_out or {}) do
+                rest[#rest + 1] = { kind = "mark", item = { k = "mark:" .. k, mark = k, name = names[k] or k } }
+            end
             if L.more then
                 local warn = false
                 for _, r in ipairs(rest) do if r.item.urgent or r.item.attention then warn = true end end
@@ -180,7 +186,8 @@ function M.more_card(o)
         for _, x in ipairs(l.rest or {}) do
             if #r < MORE_ROWS then
                 local it = x.item
-                local detail = x.kind == "tray" and "tray" or (#it.wins > 1 and (#it.wins .. " windows") or (#it.wins == 1 and "open" or ""))
+                local detail = x.kind == "mark" and "" or x.kind == "tray" and "tray"
+                    or (#it.wins > 1 and (#it.wins .. " windows") or (#it.wins == 1 and "open" or ""))
                 r[#r + 1] = { text = K.short(it.name or "?", 26), detail = detail, kind = x.kind, item = it }
             end
         end
@@ -201,6 +208,9 @@ function M.more_card(o)
         box = { x = 4, y = 68, w = MORE_W - 30, h = MORE_ROWS * MORE_RH }, visible = open,
         on_select = function(_, r)
             if r.kind == "app" then pop:set(""); return Dock.click(r.item) end
+            -- A mark's row: the recording's opens the capture card, as its mark does; the others
+            -- only say what is on.
+            if r.kind == "mark" then return pop:set(r.item.mark == "capture" and "capture" or "") end
             local m = mark:get()
             if r.item.menu or r.item.is_menu then
                 if r.item.menu then return Tray.open_menu(r.item) end
@@ -231,6 +241,7 @@ function M.build(o)
     -- The hit pool, at rest.
     local lay = M.layout[edge]
     local function at(j) local l = lay:get(); return l and l.list[j + 1] end
+    local hovers = {}
     if o.on_screen ~= "none" then
         for j = 0, M.POOL - 1 do
             local h = hover("strip-hit-" .. j)
@@ -261,14 +272,23 @@ function M.build(o)
                     if e and e.kind == "tray" then Tray.wheel(e.item, steps) end
                 end,
             }
-            out.sources[#out.sources + 1] = { name = "strip" .. j, hover = h, info = lay:map(function(l)
-                local e = l.list[j + 1]
+            hovers[#hovers + 1] = h
+        end
+        -- One tooltip source for the whole run: the slot under the pointer, then that item's words
+        -- (a source per slot made the tip read every slot's info on each change of the run).
+        local slot = computed(hovers, function(...)
+            local hs = { ... }
+            for k = 1, #hs do if hs[k] then return k end end
+            return 0
+        end, 0)
+        out.sources[#out.sources + 1] = { name = "strip", hover = slot:map(function(k) return k > 0 end),
+            info = computed({ slot, lay }, function(k, l)
+                local e = k > 0 and l.list[k] or nil
                 if not e then return false end
                 local t = e.kind == "app" and Dock.tip(e.item) or (e.kind == "tray" and Tray.tip(e.item))
                     or (#e.item.rest .. " more")
                 return { text = t, x = e.x, y = e.y }
-            end) }
-        end
+            end, false) }
     end
 
     -- The tray's menu card, from its item.

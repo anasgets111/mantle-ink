@@ -114,6 +114,12 @@ local yielding = nil
 -- takes Tab from the launcher's field (launcher.lua; the stack yields to the launcher wherever it is).
 local buttons_on = nil
 local function yields() return yielding ~= nil and yielding:get() == true end
+-- A button's face, dimmed while its hit area is gone (the launcher holds the keyboard), so a drawn
+-- button never looks live when it isn't.
+local function gated(f)
+    return rect { width = 0, height = 0, opacity = buttons_on:map(function(v) return v and 1 or 0.35 end),
+        animate = { opacity = { duration = 160, easing = "out_quad" } }, children = { f } }
+end
 
 local function fits(h, off)
     local c = N.card(ctx.edge, WS.n:get() or 1, h, ctx.W, ctx.H)
@@ -379,9 +385,9 @@ local function card_face(e)
             on_cancel = function() replying:set("") end,
         }
         local f, hs = C.button { id = "note-" .. m .. "-send", pal = Lt.pal, text = "Send", kind = "key",
-            box = { x = w - 104, y = 137, w = 78, h = 34 },
+            box = { x = w - 104, y = 137, w = 78, h = 34 }, visible = buttons_on,
             on_click = function() send_reply(e.id, e.k, draft:get()) end }
-        faces[#faces + 1] = f
+        faces[#faces + 1] = gated(f)
         for _, x in ipairs(hs) do hits[#hits + 1] = x end
     elseif h == N.H_ACT then
         local x = 92
@@ -400,7 +406,7 @@ local function card_face(e)
             if x + bw > w - 24 then break end
             local f, hs = C.button { id = "note-" .. m .. "-a" .. i, pal = Lt.pal, text = it.text,
                 box = { x = x, y = 132, w = bw, h = 44 }, on_click = it.run, visible = buttons_on }
-            faces[#faces + 1] = f
+            faces[#faces + 1] = gated(f)
             for _, hit in ipairs(hs) do hits[#hits + 1] = hit end
             x = x + bw + 8
         end
@@ -598,12 +604,20 @@ function N.build(o)
     end
     for name, r in pairs(o.popups or {}) do blocks[name] = r end
     blocks.notes = hist_card
-    yielding = computed({ pop, o.osd_open or false, WS.n }, function(p, osd)
+    -- A card that moves (a signal: the tray's menu, a submenu that grows, the updates card on its
+    -- mark) is read again when it changes.
+    local deps = { pop, o.osd_open or false, WS.n }
+    for _, r in pairs(blocks) do if type(r) == "userdata" then deps[#deps + 1] = r end end
+    yielding = computed(deps, function(p, osd)
         if p ~= "" and blocking(blocks[p]) then return true end
         return osd == true and blocking(o.osd_card)
     end, false)
     yielding:on_change(function(y) if not y then refresh() end end)
-    buttons_on = yielding:map(function(y) return not y end)
+    -- The stack's controls leave the Tab order while it yields, and while the launcher is open
+    -- wherever it hangs: its field holds the keyboard, and any named control on the stage would take
+    -- Tab from it. The stack itself stays (it dries only where the launcher's card meets it).
+    buttons_on = computed({ yielding, pop }, function(y, p) return not y and p ~= "launch" end)
+    pop:on_change(function(p) if p == "launch" then replying:set("") end end)
 
     -- The server's DND follows quiet hours; muted apps are told again on every evaluation.
     local function apply_quiet(q)
@@ -675,7 +689,16 @@ function N.build(o)
         face[#face + 1] = history(HC, hist_open)
     end
     out.face = rect { width = o.W, height = o.H, children = face }
-    out.key = function() return false end
+    -- Keys while the history is open: Up and Down a row, Page Up and Down a page, Home and End.
+    local hs = scroll("notes-history")
+    out.key = function(k)
+        local page = N.HIST_H - 170
+        local by = ({ Down = 60, Up = -60, Page_Down = page, Page_Up = -page })[k.name]
+        if by then hs:scroll_by(by); return true end
+        if k.name == "Home" then hs:scroll_to(0); return true end
+        if k.name == "End" then hs:scroll_to(100000); return true end
+        return false
+    end
 
     -- The marks, one per edge, fading with letters.lua's groups.
     local hm = hover("notes-mark")

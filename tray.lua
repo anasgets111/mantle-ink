@@ -24,7 +24,8 @@ local K = require("cards.kit")
 local P = require("popups")
 local M = {}
 
-M.W, M.ROWS, M.RH, M.TOP = 340, 10, 40, 74
+M.W, M.ROWS, M.RH, M.TOP = 340, 10, 40, 74 -- ROWS shown; a longer menu scrolls
+local RANGE_H = 26 -- under the rows, "11–20 of 24", while the menu is longer than ROWS
 
 -- The tooltip's title and text on one line.
 local function one_line(s)
@@ -135,7 +136,7 @@ local level = computed({ mantle.tray, menu }, function(t, mo)
     end
     local rows = {}
     for _, m in ipairs(entries) do
-        if m.menu_type ~= "separator" and #rows < M.ROWS then
+        if m.menu_type ~= "separator" then
             rows[#rows + 1] = { text = K.short(label(m.label), 30), detail = mark(m), dim = not m.enabled,
                 id = m.id, enabled = m.enabled, sub = #(m.children or {}) > 0 }
         end
@@ -178,8 +179,9 @@ function M.menu(ctx)
     local card = computed({ menu, level, open }, function(mo, l)
         local x, y = ctx.at(mo.id)
         if not x then x, y = ctx.W / 2, ctx.H / 2 end
-        local n = math.max(1, #l.rows)
-        return G.card(ctx.edge, math.floor(x + 0.5), math.floor(y + 0.5), M.W, M.TOP + n * M.RH + 16, ctx.W, ctx.H, 0.6)
+        local n = math.max(1, math.min(M.ROWS, #l.rows))
+        local extra = #l.rows > M.ROWS and RANGE_H or 0
+        return G.card(ctx.edge, math.floor(x + 0.5), math.floor(y + 0.5), M.W, M.TOP + n * M.RH + 16 + extra, ctx.W, ctx.H, 0.6)
     end)
     M.card = card
     local blobs = P.bloom("tray", card, open, ctx.fill, ctx.seen)
@@ -196,21 +198,32 @@ function M.menu(ctx)
     -- Moved right of the ‹ in a submenu.
     faces[#faces] = rect { width = 0, height = 0, translate = deeper:map(function(d) return { x = d and 22 or 0, y = 0 } end),
         children = { faces[#faces] } }
-    add(C.rows { id = "tray-menu", pal = K.pal, items = level:map(function(l) return l.rows end), selected = 0,
+    -- The entries through a window of ROWS rows: the wheel, and Up or Down past either end, scroll
+    -- it; a new level starts at its top.
+    local win = C.window { id = "tray-menu", items = level:map(function(l) return l.rows end), rows = M.ROWS }
+    menu:on_change(function() win.top:set(1) end)
+    M.win = win
+    add(C.rows { id = "tray-menu", pal = K.pal, items = win.items, window = win, selected = 0, move_selects = false,
         max = M.ROWS, row_h = M.RH, size = 19, box = { x = 4, y = M.TOP - 6, w = w - 30, h = M.ROWS * M.RH },
         visible = open, on_select = select })
+    faces[#faces + 1] = K.text(win.range, w - 30, M.TOP - 6 + M.ROWS * M.RH + 14, 15,
+        { italic = true, align = "end", width = 140, opacity = 0.55 })
     local pos = card:map(function(c) return { x = c.x, y = c.y } end)
     local letters = P.letters(open, { rect { width = 0, height = 0, translate = pos, hittable = false, children = faces } })
     local hit = rect { width = 0, height = 0, translate = pos, visible = open, children = hits }
     return { blobs = blobs, letters = letters, hits = { hit }, card = card, open = open }
 end
 
--- Keys while the menu is open: BackSpace or Left go up a level.
+-- Keys while the menu is open: BackSpace or Left go up a level; with no row focused (Tab focuses
+-- one, whose own Up and Down then move the focus and scroll), Up and Down scroll a row, Page Up and
+-- Page Down a page.
 function M.key(k)
     if (k.name == "BackSpace" or k.name == "Left") and #(menu:get().path or {}) > 0 then
         up()
         return true
     end
+    local by = ({ Down = 1, Up = -1, Page_Down = M.ROWS, Page_Up = -M.ROWS })[k.name]
+    if by and M.win then M.win.scroll(by); return true end
     return false
 end
 

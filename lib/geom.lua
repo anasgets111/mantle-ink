@@ -249,54 +249,105 @@ end
 -- S.min): apps have their "more" card, a mark left out has none and is simply not shown.
 -- `mark[k]` is each kept mark's centre; `lo`, `hi` are the extent of everything placed.
 M.STRIP.mgap = 4 -- between two marks
+-- When the marks that always show (privacy, Caps Lock, the recording) can't all fit beside the
+-- run's "more" mark (a rail with many workspaces), one of these, AN OWNER PICK STILL OPEN
+-- (shell/NOTES.md, "Rail crowding"; grabs in build/edges/5-rail/):
+--   "squeeze"  they close up, each drawn smaller, down to `mmin` of their size; past that the
+--              outermost go into the "more" card
+--   "more"     the outermost go into the "more" card at once, at their own size
+-- Either way nothing passes the notification's neck or the beads, and a mark left out is a row in
+-- the "more" card (`mark_out`), never lost. Set to "squeeze" until the owner picks: it keeps the
+-- rule these marks were given (they always show) for as long as the room allows.
+M.STRIP.must_over = "squeeze"
+M.STRIP.mmin = 0.6
 function M.strip(edge, n, W, H, na, nt, mk)
     local S = M.STRIP
     local r = M.strip_room(edge, n, W, H)
-    local pa, pt = S.app, S.tray
-    if edge == "bottom" then pa, pt = S.dock_app, S.dock_tray end
+    local PA, PT = S.app, S.tray
+    if edge == "bottom" then PA, PT = S.dock_app, S.dock_tray end
     local full = math.max(0, r.b - r.a)
-
-    -- The marks: which are kept, and their length.
-    mk = mk or {}
-    local keep, mtot = {}, 0
-    do
-        local reserve = (na + nt > 0) and ((na + nt) * S.min + ((na > 0 and nt > 0) and S.gap or 0) + S.gap) or 0
-        local function add_len(len) return mtot + len + (mtot > 0 and S.mgap or 0) end
-        for _, m in ipairs(mk) do if m.must then keep[m.k] = true; mtot = add_len(m.len) end end
-        local order = {}
-        for i, m in ipairs(mk) do if not m.must then order[#order + 1] = { m = m, i = i } end end
-        table.sort(order, function(x, y)
-            if (x.m.prio or 0) ~= (y.m.prio or 0) then return (x.m.prio or 0) > (y.m.prio or 0) end
-            return x.i < y.i
-        end)
-        for _, x in ipairs(order) do
-            if add_len(x.m.len) <= full - reserve then keep[x.m.k] = true; mtot = add_len(x.m.len) end -- must marks count too
-        end
-    end
-    local room = math.max(0, full - mtot - ((mtot > 0 and na + nt > 0) and S.gap or 0))
-
     local function total(a, t, ka, kt) return a * ka + t * kt + ((a > 0 and t > 0) and S.gap or 0) end
-    local sa, st = na, nt
-    local pm = 0
-    if total(sa, st, pa, pt) > room then
-        -- Both pitches close up by one factor, neither closer than S.min.
-        local k = room / math.max(1, total(sa, st, pa, pt))
-        pa, pt = math.max(S.min, pa * k), math.max(S.min, pt * k)
-        -- One floor reached: both close up to it before anything is left out.
-        if total(sa, st, pa, pt) > room then pa, pt = S.min, S.min end
-        -- What still doesn't fit leaves from the run's end (the last tray items, then the last
-        -- apps) for the "more" mark, which takes the last slot and opens a card listing them.
-        pm = S.min
-        local function need(a, t) return total(a, t, pa, pt) + ((a < na or t < nt) and pm or 0) end
-        while st > 0 and need(sa, st) > room do st = st - 1 end
-        while sa > 0 and need(sa, st) > room do sa = sa - 1 end
-        if sa == na and st == nt then pm = 0 end
+
+    -- The run in `room`, with `extra` marks also needing the "more" mark.
+    local function lay_run(room, extra)
+        local pa, pt, sa, st, pm = PA, PT, na, nt, 0
+        if total(sa, st, pa, pt) + (extra > 0 and S.min or 0) > room then
+            -- Both pitches close up by one factor, neither closer than S.min.
+            local k = room / math.max(1, total(sa, st, pa, pt))
+            pa, pt = math.max(S.min, pa * k), math.max(S.min, pt * k)
+            -- One floor reached: both close up to it before anything is left out.
+            if total(sa, st, pa, pt) > room then pa, pt = S.min, S.min end
+            -- What still doesn't fit leaves from the run's end (the last tray items, then the last
+            -- apps) for the "more" mark, which takes the last slot and opens a card listing them.
+            pm = S.min
+            local function need(a, t) return total(a, t, pa, pt) + ((a < na or t < nt or extra > 0) and pm or 0) end
+            while st > 0 and need(sa, st) > room do st = st - 1 end
+            while sa > 0 and need(sa, st) > room do sa = sa - 1 end
+            if sa == na and st == nt and extra == 0 then pm = 0 end
+        end
+        return { pa = pa, pt = pt, sa = sa, st = st, pm = pm, len = total(sa, st, pa, pt) + pm }
     end
-    local len = total(sa, st, pa, pt) + pm
+
+    -- The marks: the ones that always show, and the others by `prio`, highest first.
+    mk = mk or {}
+    local musts, order = {}, {}
+    for i, m in ipairs(mk) do
+        if m.must then musts[#musts + 1] = m else order[#order + 1] = { m = m, i = i } end
+    end
+    table.sort(order, function(x, y)
+        if (x.m.prio or 0) ~= (y.m.prio or 0) then return (x.m.prio or 0) > (y.m.prio or 0) end
+        return x.i < y.i
+    end)
+    local ms, out, gone = 1, {}, {}
+    local keep, mtot, R
+    local function plan()
+        keep, mtot = {}, 0
+        local function add_len(len) return mtot + len + (mtot > 0 and S.mgap or 0) end
+        for _, m in ipairs(musts) do if not gone[m.k] then keep[m.k] = true; mtot = add_len(m.len * ms) end end
+        -- The others take only what the run leaves at its closest pitch, and none while the ones that
+        -- always show are squeezed or left out.
+        if ms == 1 and #out == 0 then
+            local reserve = (na + nt > 0) and ((na + nt) * S.min + ((na > 0 and nt > 0) and S.gap or 0) + S.gap) or 0
+            for _, x in ipairs(order) do
+                if add_len(x.m.len) <= full - reserve then keep[x.m.k] = true; mtot = add_len(x.m.len) end
+            end
+        end
+        local wants_run = na + nt + #out > 0
+        R = lay_run(math.max(0, full - mtot - ((mtot > 0 and wants_run) and S.gap or 0)), #out)
+        return mtot + ((mtot > 0 and R.len > 0) and S.gap or 0) + R.len <= full + 0.01
+    end
+    local fits = plan()
+    local squeeze = S.must_over == "squeeze"
+    -- Squeezed: the largest scale (down to mmin) at which the ones still shown fit beside "more".
+    local function squeeze_to()
+        local sum, cnt = 0, 0
+        for _, m in ipairs(musts) do if not gone[m.k] then sum, cnt = sum + m.len, cnt + 1 end end
+        if cnt == 0 then ms = 1; return end
+        local run = (na + nt + #out > 0) and (S.gap + S.min) or 0
+        ms = math.max(S.mmin, math.min(1, (full - run - S.mgap * (cnt - 1)) / sum))
+    end
+    if not fits and #musts > 0 and squeeze then squeeze_to(); fits = plan() end
+    -- Then the outermost go into the "more" card, one by one.
+    while not fits and #out < #musts do
+        local m = musts[#musts - #out]
+        out[#out + 1] = m.k
+        gone[m.k] = true
+        if squeeze then squeeze_to() end
+        fits = plan()
+    end
+    local nothing = not fits -- not even the "more" mark fits: nothing shows at all
+    if nothing then keep, mtot, R = {}, 0, { pa = PA, pt = PT, sa = 0, st = 0, pm = 0, len = 0 } end
+    local room = math.max(0, full - mtot - ((mtot > 0 and R.len > 0) and S.gap or 0))
+
+    local sa, st, pa, pt, pm, len = R.sa, R.st, R.pa, R.pt, R.pm, R.len
     local a0 = r.hold == "b" and (r.b - len) or r.a
     local o = { app = {}, tray = {}, pa = pa, pt = pt, pm = pm, a0 = a0, a1 = a0 + len, len = len,
         hidden = (na - sa) + (nt - st), hidden_apps = na - sa, hidden_tray = nt - st, shown_apps = sa, shown_tray = st, room = room,
-        mark = {}, mlen = mtot }
+        mark = {}, mlen = mtot, mscale = ms, mark_out = out }
+    if nothing then
+        o.mark_out = {}
+        for _, m in ipairs(musts) do o.mark_out[#o.mark_out + 1] = m.k end
+    end
     local c = a0
     for i = 1, sa do o.app[i] = c + pa / 2; c = c + pa end
     if sa > 0 and st > 0 then c = c + S.gap end
@@ -310,8 +361,8 @@ function M.strip(edge, n, W, H, na, nt, mk)
         local cur = (r.hold == "b" and o.a0 or o.a1) + sign * ((len > 0) and S.gap or 0)
         for _, m in ipairs(mk) do
             if keep[m.k] then
-                o.mark[m.k] = cur + sign * m.len / 2
-                cur = cur + sign * (m.len + S.mgap)
+                o.mark[m.k] = cur + sign * m.len * ms / 2
+                cur = cur + sign * (m.len * ms + S.mgap)
             end
         end
         cur = cur - sign * S.mgap

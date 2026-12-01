@@ -17,6 +17,7 @@ local Media = require("cards.media")
 local Stats = require("cards.stats")
 local Phone = require("cards.phone")
 local Updates = require("cards.updates")
+local Marks = require("marks")
 local M = {}
 
 -- The pops this family owns: a click on the status glyphs closes any of them.
@@ -24,14 +25,16 @@ M.FAMILY = { qs = true, wifi = true, bt = true, audio = true, ask = true, media 
     updates = true }
 
 -- The cards past the hub's own pages (media, system, phone, updates), each with the one function a
--- mark on the stroke calls to open it: `M.OPEN.media(pop)`. They hang from the glyphs' neck for now;
--- a mark of their own passes its anchor in `ctx.anchor` to the card's build.
+-- mark on the stroke calls to open it: `M.OPEN.media(pop)`. The updates card hangs from the updates
+-- mark (marks.lua's `anchor`, passed as `ctx.marks.updates`) while it shows, else from the glyphs'
+-- neck; media, system and phone have no mark (SCOPE.md gives them none) and hang from the glyphs.
 M.OPEN = { media = Media.open, stats = Stats.open, phone = Phone.open, updates = Updates.open }
 
 -- `ctx`: pop (the shell's popup state), edge (the edge at rest), W, H, anchor (the glyphs' anchor,
 -- geom.lua's anchors().qs), fill (the ink's fill signal), seen (the edge's bloom table), status
 -- (Gl.live()), quiet (the `quiet` state).
 function M.build(ctx)
+    ctx.marks = { updates = Marks.anchor(ctx.edge, "updates", ctx.W, ctx.H) }
     -- The hub's rows show what the further cards hold, so those are built first.
     local media, stats, phone, updates = Media.build(ctx), Stats.build(ctx), Phone.build(ctx), Updates.build(ctx)
     ctx.more = { media = media.summary, stats = stats.summary, phone = phone.summary, updates = updates.count }
@@ -52,7 +55,10 @@ function M.build(ctx)
     -- For tests and scripts (`mantle call cards`): each card's rect on screen, and the prompt's request.
     action("cards", function()
         local r = { request = ask.request:get() or false }
-        for i, c in ipairs(cards) do r[names[i]] = { x = c.card.x, y = c.card.y, w = c.card.w, h = c.card.h } end
+        for i, c in ipairs(cards) do
+            local cd = type(c.card) == "userdata" and c.card:get() or c.card -- a card on a mark moves
+            r[names[i]] = { x = cd.x, y = cd.y, w = cd.w, h = cd.h }
+        end
         r.ask = { x = ask.card.x, y = ask.card.y, w = ask.card.w, h = ask.card.h }
         return r
     end)

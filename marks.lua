@@ -90,6 +90,25 @@ end
 -- ---------------------------------------------------------------------------------------------
 -- The model
 
+-- The tooltip's words for mark `k` showing `v`.
+local function words(k, v, wtip)
+    local function list(l) return table.concat(l, ", ") end
+    if k == "caps" then return "Caps Lock on" end
+    if k == "camera" then return "Camera in use  ·  " .. list(v) end
+    if k == "mic" then return "Microphone in use  ·  " .. list(v) end
+    if k == "screen" then return "Screen shared  ·  " .. list(v) end
+    if k == "layout" then return v.desc .. "  ·  click to switch" end
+    if k == "updates" then
+        local t = v.n == 1 and "1 update" or (v.n .. " updates")
+        if v.installing then t = t .. "  ·  installing" elseif v.checking then t = t .. "  ·  checking" end
+        return t
+    end
+    if k == "capture" then return v.rec and "Recording  ·  click to stop or shoot" or "Screenshot or record" end
+    if k == "weather" then return wtip end
+    return k
+end
+
+
 local function names(list)
     local o = {}
     for _, u in ipairs(list or {}) do o[#o + 1] = u.app_name or "?" end
@@ -162,8 +181,10 @@ function M.model(o)
             for _, k in ipairs(M.KINDS) do
                 local v = s[k]
                 if v then
-                    l[#l + 1] = { k = k, len = len_of(k, v, dir), prio = PRIO[k] or 0,
-                        must = MUST[k] or (k == "capture" and s.recording) or false }
+                    local must = MUST[k] or (k == "capture" and s.recording) or false
+                    -- `name`: its row in the "more" card, should a full rail leave it out (geom.lua).
+                    l[#l + 1] = { k = k, len = len_of(k, v, dir), prio = PRIO[k] or 0, must = must,
+                        name = must and words(k, v) or nil }
                 end
             end
             return l
@@ -313,7 +334,10 @@ local function placed(edge, W, H)
             local c = l.L.mark and l.L.mark[k]
             if c and s[k] then
                 local x, y = G.along(edge, c, l.n, W, H)
-                out[#out + 1] = { k = k, v = s[k], c = c, len = len_of(k, s[k], dir), x = x, y = y, calm = s.calm }
+                -- `ms`: a full rail draws the marks smaller (geom.lua's squeeze); `len` is as laid out.
+                local ms = l.L.mscale or 1
+                out[#out + 1] = { k = k, v = s[k], c = c, len = len_of(k, s[k], dir) * ms, full = len_of(k, s[k], dir), ms = ms,
+                    x = x, y = y, calm = s.calm }
             end
         end
         return out
@@ -348,29 +372,12 @@ local function group(edge, W, H, shown, delay, visible, press)
                     animate = { translate = MOVE, opacity = { duration = 260, easing = "out_quad", from = 0 },
                         exit = { duration = 160, easing = "in_quad", opacity = 0 } },
                     children = { rect { width = 0, height = 0, scale = sc, animate = { scale = TOUCH },
-                        children = draw(e.k, e.v, dir, e.len, e.calm) } },
+                        children = { rect { width = 0, height = 0, scale = e.ms or 1, animate = { scale = MOVE },
+                            children = draw(e.k, e.v, dir, e.full or e.len, e.calm) } } } },
                 }
             end,
         } },
     }
-end
-
--- The tooltip's words for mark `k` showing `v`.
-local function words(k, v, wtip)
-    local function list(l) return table.concat(l, ", ") end
-    if k == "caps" then return "Caps Lock on" end
-    if k == "camera" then return "Camera in use  ·  " .. list(v) end
-    if k == "mic" then return "Microphone in use  ·  " .. list(v) end
-    if k == "screen" then return "Screen shared  ·  " .. list(v) end
-    if k == "layout" then return v.desc .. "  ·  click to switch" end
-    if k == "updates" then
-        local t = v.n == 1 and "1 update" or (v.n .. " updates")
-        if v.installing then t = t .. "  ·  installing" elseif v.checking then t = t .. "  ·  checking" end
-        return t
-    end
-    if k == "capture" then return v.rec and "Recording  ·  click to stop or shoot" or "Screenshot or record" end
-    if k == "weather" then return wtip end
-    return k
 end
 
 local function click(k)
@@ -437,7 +444,7 @@ function M.build(o)
         for _, e in ipairs({ "top", "left", "bottom" }) do
             local l = {}
             for _, x in ipairs(placed(e, W, H):get() or {}) do
-                l[#l + 1] = string.format("%s:%d,%d:%d", x.k, math.floor(x.x + 0.5), math.floor(x.y + 0.5), x.len)
+                l[#l + 1] = string.format("%s:%d,%d:%d", x.k, math.floor(x.x + 0.5), math.floor(x.y + 0.5), math.floor(x.len + 0.5))
             end
             r[e] = l
         end

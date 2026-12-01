@@ -56,8 +56,16 @@ local function q(s)
     return "'" .. s:gsub("'", "'\\''") .. "'"
 end
 
+-- The name for a shot or a recording, to the second. A second one in the same second (two quick
+-- presses of Print) takes " (2)", then " (3)": grim would otherwise write over the first. The last
+-- name is a named state, so a reload between the two keeps the count.
+local stamped = state("capture_stamp", { base = "", n = 0 })
 local function stamp(prefix, ext, dir)
-    return dir .. "/" .. prefix .. " from " .. os.date("%Y-%m-%d %H-%M-%S") .. ext
+    local base = dir .. "/" .. prefix .. " from " .. os.date("%Y-%m-%d %H-%M-%S")
+    local s = stamped:get() or {}
+    local n = s.base == base and (s.n or 1) + 1 or 1
+    stamped:set({ base = base, n = n })
+    return base .. (n > 1 and " (" .. n .. ")" or "") .. ext
 end
 
 -- The screen's connector for grim and the recorder: the shell's own screen, else the first.
