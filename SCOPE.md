@@ -30,7 +30,7 @@ out until the owner asks for it.
 | Wi-Fi | Full: list, join with a password, forget, on/off, VPN |
 | Bluetooth | Full: on/off, connect, scan, pair with PIN prompts |
 | Audio | Full: mute, output and mic choice, mic volume, per-app volume |
-| Quick settings | Brightness, airplane mode, keyboard backlight |
+| Quick settings | Brightness, airplane mode, keyboard backlight, dark mode (sets the system's colour scheme, as the default config did; asked for 2026-12-01) |
 | System stats | A card |
 | Phone | KDE Connect card |
 | Calendar | As in the film |

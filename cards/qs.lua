@@ -1,8 +1,8 @@
 -- Quick settings, from the status glyphs: the volume, the screen and the keyboard light as
--- sliders, airplane mode, quiet hours and keep awake as switches, and three rows that open the
--- Wi-Fi, Bluetooth and sound pages, each with its glyph and what it is doing now; then four rows,
--- each with a ›, to the media, system, phone and updates cards (cards/media.lua, stats.lua,
--- phone.lua, updates.lua) with what each holds now. The battery sits by the title, and a gear
+-- sliders, airplane mode, quiet hours, keep awake and dark mode (scheme.lua) as switches, and three
+-- rows that open the Wi-Fi, Bluetooth and sound pages, each with its glyph and what it is doing
+-- now; then four rows, each with a ›, to the media, system, phone and updates cards
+-- (cards/media.lua, stats.lua, phone.lua, updates.lua) with what each holds now. The battery sits by the title, and a gear
 -- after it opens the settings window. Up and Down (with nothing focused) move the volume; Space
 -- flips quiet hours, as before.
 --
@@ -15,7 +15,7 @@ local Lt = require("letters")
 local K = require("cards.kit")
 local M = {}
 
-M.W, M.H = 420, 748
+M.W, M.H = 420, 796
 local PAGE_H = 44
 
 local function sink(a) return K.find(a and a.sinks, function(d) return d.active end) end
@@ -97,7 +97,11 @@ function M.build(ctx)
     local Idle = require("idle")
     add(C.toggle { id = "qs-awake", pal = K.pal, value = Idle.awake, label = "Keep awake", at = at, visible = open,
         box = { x = 40, y = 354, w = w - 80, h = 48 }, on_change = Idle.set_awake })
-    faces[#faces + 1] = K.rule(40, w - 40, 416)
+    -- Dark mode (scheme.lua): the system's colour scheme; Ink's paper and portal apps follow it.
+    local Scheme = require("scheme")
+    add(C.toggle { id = "qs-dark", pal = K.pal, value = Scheme.dark, label = "Dark mode", at = at, visible = open,
+        box = { x = 40, y = 402, w = w - 80, h = 48 }, on_change = Scheme.set_dark })
+    faces[#faces + 1] = K.rule(40, w - 40, 464)
 
     -- The pages, each with the stroke's own glyph for it.
     local net_detail = mantle.network:map(function(n)
@@ -132,7 +136,7 @@ function M.build(ctx)
     }
     local NP = 7
     add(C.rows { id = "qs-pages", pal = K.pal, items = pages, selected = 0, max = NP, row_h = PAGE_H, size = 21,
-        box = { x = 4, y = 424, w = w - 36, h = NP * PAGE_H }, at = at, visible = open,
+        box = { x = 4, y = 472, w = w - 36, h = NP * PAGE_H }, at = at, visible = open,
         trailing = function(i, _, _, bw, rh)
             if glyph[i] then
                 return { rect { width = 34, height = 30, translate = { x = bw - 40, y = (rh - 30) / 2 }, hittable = false,

@@ -1,7 +1,8 @@
 -- The settings window: a Mantle `window` that edits the owner's settings and saves them to their
 -- settings.lua (userdir.lua: ~/.config/ink, or a bed's test directory), beside saving the file by
--- hand. Sections: Look (the edge, the ink, the screen, the wallpaper), Workspaces (the gap), Apps
--- (pinned), Weather, Session (the three gates and the idle timeouts).
+-- hand. Sections: Look (the edge, dark mode, the ink, the screen, the wallpaper), Workspaces (the
+-- gap), Apps (pinned), Weather, Session (the three gates and the idle timeouts). Dark mode is the
+-- system's colour scheme (scheme.lua), not a key in settings.lua.
 --
 -- Saving (shell/NOTES.md, "Settings window"): every change goes into `setwin_pending` (named state,
 -- so a reload keeps it) and shows at once; a moment later the file is read fresh, only the changed
@@ -18,9 +19,10 @@ local Pal = require("lib.palette")
 local E = require("lib.luaedit")
 local Act = require("lib.act")
 local UD = require("userdir")
+local Scheme = require("scheme")
 local M = {}
 
-M.W, M.H = 880, 780
+M.W, M.H = 880, 876
 local pal = Pal.mid
 local NAV_W, X0 = 196, 236
 local PW = M.W - X0 - 36 -- the pane's width
@@ -388,14 +390,28 @@ function M.build(ctx)
     end
     padd(1, drop_at(edge:map(function(v) return edge_x[v] end), 252))
 
+    -- Dark mode: the system's colour scheme (scheme.lua), not a setting in the file. The paper
+    -- follows the system, and so do the apps that follow the portal.
+    padd(1, head("Dark mode", X0, 290))
+    local MBW = 140
+    local MODES = { { dark = true, text = "Dark" }, { dark = false, text = "Light" } }
+    for i, m in ipairs(MODES) do
+        padd(1, C.button { id = "sw-mode-" .. m.text:lower(), pal = pal, text = m.text, name = "Dark mode: " .. m.text, size = 19,
+            box = { x = X0 + (i - 1) * (MBW + 8), y = 302, w = MBW, h = 44 }, visible = P1,
+            on_click = function() Scheme.set_dark(m.dark) end })
+    end
+    padd(1, drop_at(Scheme.dark:map(function(d) return X0 + (d and 0 or (MBW + 8)) + MBW / 2 end), 350))
+    padd(1, label("The system's, so apps follow it too", X0 + 2 * (MBW + 8) + 14, 324, 15, { italic = true, opacity = 0.5,
+        width = PW - 2 * (MBW + 8) - 14 }))
+
     -- The ink: the presets and a field for any #rrggbb. By day only: night's ink is the night palette's.
     local ink = shown(S, "ink")
-    padd(1, head("Ink, by day", X0, 290))
+    padd(1, head("Ink, by day", X0, 386))
     local ink_x = {}
     for i, k in ipairs(Pal.INKS) do
         local x = X0 + (i - 1) * 50
         ink_x[k.hex] = x + 20
-        local f, h = C.glyph { id = "sw-ink-" .. i, pal = pal, name = "Ink: " .. k.name, box = { x = x, y = 304, w = 40, h = 40 },
+        local f, h = C.glyph { id = "sw-ink-" .. i, pal = pal, name = "Ink: " .. k.name, box = { x = x, y = 400, w = 40, h = 40 },
             visible = P1, on_click = function() M.set("ink", k.hex) end,
             draw = function(colour, w, hh)
                 return {
@@ -406,21 +422,21 @@ function M.build(ctx)
             end }
         padd(1, f, h)
     end
-    padd(1, drop_at(ink:map(function(v) return ink_x[v] end), 352))
-    local inkf, inkh = field { id = "sw-ink-hex", x = X0 + 330, y = 306, w = 120, value = ink:map(function(v) return v or "" end),
+    padd(1, drop_at(ink:map(function(v) return ink_x[v] end), 448))
+    local inkf, inkh = field { id = "sw-ink-hex", x = X0 + 330, y = 402, w = 120, value = ink:map(function(v) return v or "" end),
         placeholder = "#rrggbb", name = "Ink colour", visible = P1,
         on_submit = function(t) M.set("ink", (t:match("^%s*(.-)%s*$"))) end }
     padd(1, inkf, { inkh })
     -- A swatch click (or a reload) changes the ink: the field follows.
     ink:on_change(function(v) focus_target("sw-ink-hex"):set_text(type(v) == "string" and v or "") end)
-    padd(1, rect { width = 40, height = 40, translate = { x = X0 + 467, y = 303 }, hittable = false, children = {
+    padd(1, rect { width = 40, height = 40, translate = { x = X0 + 467, y = 399 }, hittable = false, children = {
         rect { width = 26, height = 26, radius = 13, translate = { x = 7, y = 7 }, background = ink:map(function(v) return v or Pal.DAY.fill end) },
         Pen.stroke(pal, 40, 40, { { op = "A", points = { 20, 20, 14.2, -95, 360 } } }, { stroke_width = 1.6, opacity = 0.8 }) } })
-    padd(1, label("Enter to use it", X0 + 520, 323, 15, { italic = true, opacity = 0.5, width = 120 }))
+    padd(1, label("Enter to use it", X0 + 520, 419, 15, { italic = true, opacity = 0.5, width = 120 }))
 
     -- The screen: the first one (no setting) or a connected output by name.
     local screen = shown(S, "screen")
-    padd(1, head("Screen", X0, 386))
+    padd(1, head("Screen", X0, 482))
     local NS = 4
     local screens = mantle.screens:map(function(l)
         local out = { { name = false, text = "First" } }
@@ -434,7 +450,7 @@ function M.build(ctx)
         local item = screens:map(function(l) return l[i] or false end)
         local here = computed({ P1, item }, function(p, it) return p and it ~= false end)
         local f, h = C.button { id = "sw-screen-" .. i, pal = pal, text = item:map(function(it) return it and it.text or "" end),
-            name = "Screen", size = 19, box = { x = X0 + (i - 1) * (SBW + 8), y = 398, w = SBW, h = 44 }, visible = here,
+            name = "Screen", size = 19, box = { x = X0 + (i - 1) * (SBW + 8), y = 494, w = SBW, h = 44 }, visible = here,
             on_click = function()
                 local it = item:get()
                 if it then M.set("screen", it.name or E.NIL) end
@@ -446,13 +462,13 @@ function M.build(ctx)
             if (it.name or false) == (cur or false) then return X0 + (i - 1) * (SBW + 8) + SBW / 2 end
         end
         return nil
-    end), 446))
+    end), 542))
 
     -- The wallpaper: a path, or one picked from the folder it is in (else ~/Pictures/Wallpapers).
     local wall = shown(S, "wallpaper")
-    padd(1, head("Wallpaper", X0, 484))
+    padd(1, head("Wallpaper", X0, 580))
     local wall_draft = state("setwin_wall_draft", type(S.wallpaper) == "string" and S.wallpaper or "")
-    local wf, wh = field { id = "sw-wall", x = X0, y = 498, w = PW - 190, value = wall_draft, placeholder = "/path/to/picture.jpg or ~/…",
+    local wf, wh = field { id = "sw-wall", x = X0, y = 594, w = PW - 190, value = wall_draft, placeholder = "/path/to/picture.jpg or ~/…",
         name = "Wallpaper path", visible = P1, size = 17,
         on_change = function(t) wall_draft:set(t) end,
         on_submit = function(t) M.set("wallpaper", t ~= "" and t or E.NIL) end }
@@ -463,12 +479,12 @@ function M.build(ctx)
         wall_draft:set(t)
         focus_target("sw-wall"):set_text(t)
     end)
-    padd(1, C.button { id = "sw-wall-set", pal = pal, text = "Use", kind = "key", box = { x = X0 + PW - 176, y = 500, w = 76, h = 34 },
+    padd(1, C.button { id = "sw-wall-set", pal = pal, text = "Use", kind = "key", box = { x = X0 + PW - 176, y = 596, w = 76, h = 34 },
         visible = P1, on_click = function()
             local t = wall_draft:get() or ""
             M.set("wallpaper", t ~= "" and t or E.NIL)
         end })
-    padd(1, C.button { id = "sw-wall-none", pal = pal, text = "None", box = { x = X0 + PW - 90, y = 495, w = 90, h = 44 },
+    padd(1, C.button { id = "sw-wall-none", pal = pal, text = "None", box = { x = X0 + PW - 90, y = 591, w = 90, h = 44 },
         visible = P1, on_click = function() M.set("wallpaper", E.NIL) end })
     local cur = type(S.wallpaper) == "string" and S.wallpaper or nil
     local hm = os.getenv("HOME") or ""
@@ -490,12 +506,12 @@ function M.build(ctx)
         if l.error then return where .. ": not there" end
         if #(l.entries or {}) == 0 then return where .. ": no pictures" end
         return string.format("%s: %d pictures, page %d of %d", where, #l.entries, p, n)
-    end), X0, 564, 15, { italic = true, opacity = 0.6, width = PW - 110, elide = true }))
+    end), X0, 660, 15, { italic = true, opacity = 0.6, width = PW - 110, elide = true }))
     padd(1, C.button { id = "sw-wall-prev", pal = pal, text = "‹", size = 26, name = "Previous pictures",
-        box = { x = X0 + PW - 92, y = 542, w = 44, h = 44 }, visible = P1,
+        box = { x = X0 + PW - 92, y = 638, w = 44, h = 44 }, visible = P1,
         on_click = function() wpage:set(math.max(1, wpage_ok:get() - 1)) end })
     padd(1, C.button { id = "sw-wall-next", pal = pal, text = "›", size = 26, name = "Next pictures",
-        box = { x = X0 + PW - 44, y = 542, w = 44, h = 44 }, visible = P1,
+        box = { x = X0 + PW - 44, y = 638, w = 44, h = 44 }, visible = P1,
         on_click = function() wpage:set(math.min(npages:get(), wpage_ok:get() + 1)) end })
     local witems = computed({ listing, wpage_ok }, function(l, p)
         local out = {}
@@ -511,7 +527,7 @@ function M.build(ctx)
         return 0
     end)
     padd(1, C.rows { id = "sw-walls", pal = pal, items = witems, selected = wsel, max = NW, row_h = 32, size = 17, detail_max = 90,
-        box = { x = X0 - 12, y = 588, w = PW + 12, h = NW * 32 }, visible = P1,
+        box = { x = X0 - 12, y = 684, w = PW + 12, h = NW * 32 }, visible = P1,
         on_select = function(_, it)
             M.set("wallpaper", home(it.path))
             focus_target("sw-wall"):set_text(home(it.path))
