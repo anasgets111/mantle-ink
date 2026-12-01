@@ -7,6 +7,9 @@
 --                                      connected, the first screen
 --   wallpaper = "/abs/path/to/picture.jpg"  redrawn as ink on the paper (or "~/..."); unset or
 --                                      unreadable, plain paper
+--   weather = { city = "Cairo", lat = 30.04, lon = 31.24 }  the weather on the stroke, from
+--                                      Open-Meteo at most every 30 minutes; the city only names it.
+--                                      Unset (or without numeric lat and lon), no weather
 --   pinned = { "firefox", "kitty" }    apps kept on the stroke, by desktop id (the .desktop file's
 --                                      name without the suffix); running apps join them. A name
 --                                      that matches no installed app is left out (`mantle call

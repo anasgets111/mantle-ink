@@ -29,14 +29,17 @@ local TOUCH = { duration = 120, easing = "out_quad" }
 M.POOL = 48 -- hit areas: more than any edge shows (the bar at its closest pitch, 1920 wide: 30)
 
 -- Built once per evaluation, before the ink's rest shape (the dock's length depends on it).
--- o: { pinned (the settings' list), W, H }.
+-- o: { pinned (the settings' list), W, H, marks (optional: per edge, a signal of the system marks'
+-- spec, shell/marks.lua's `spec`, which take room at the run's free end) }.
 function M.model(o)
     local W, H = o.W, o.H
     Dock.model(o.pinned)
+    local none = WS.n:map(function() return {} end)
     local function layout(edge)
-        return computed({ Dock.items, Tray.items, WS.n }, function(apps, tray, n)
+        local mk = (o.marks and o.marks[edge]) or none
+        return computed({ Dock.items, Tray.items, WS.n, mk }, function(apps, tray, n, marks)
             apps, tray = apps or {}, tray or {}
-            local L = G.strip(edge, n or 1, W, H, #apps, #tray)
+            local L = G.strip(edge, n or 1, W, H, #apps, #tray, marks)
             local list = {}
             local function add(kind, item, c, p)
                 local x, y = G.along(edge, c, n, W, H)
@@ -290,8 +293,11 @@ function M.build(o)
                 items[#items + 1] = string.format("%s:%s:%d,%d%s%s", x.kind, x.item.name or x.item.k, math.floor(x.x + 0.5),
                     math.floor(x.y + 0.5), x.kind == "app" and (":w" .. #x.item.wins) or "", (x.item.focused and ":f") or "")
             end
+            local marks = {}
+            for k, c in pairs(l.L.mark or {}) do marks[#marks + 1] = string.format("%s:%d", k, math.floor(c + 0.5)) end
+            table.sort(marks)
             r[e] = { items = items, pitch = { l.L.pa, l.L.pt }, room = math.floor(l.L.room), len = math.floor(l.L.len),
-                hidden = l.L.hidden, xr = l.L.xr }
+                hidden = l.L.hidden, xr = l.L.xr, marks = marks, mlen = l.L.mlen }
         end
         return r
     end)

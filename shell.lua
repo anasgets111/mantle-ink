@@ -27,6 +27,8 @@ local Strip = require("strip")
 local Tray = require("tray")
 local Tips = require("tips")
 local Session = require("session")
+local Marks = require("marks")
+local Capture = require("capture")
 local BLUR = 8
 
 -- ponytail: one global for what must outlive an in-place reload: the edge on screen and the move
@@ -79,7 +81,10 @@ local FILL = Pal.role(pal, "fill")
 local W, H = Sc.W, Sc.H
 
 -- The apps and the tray on the stroke (strip.lua): laid out now, since the dock grows with them.
-Strip.model { pinned = S.pinned, W = W, H = H }
+-- The system marks (marks.lua: keyboard, privacy, updates, weather, capture) take room at the run's
+-- free end.
+Marks.model { weather = S.weather }
+Strip.model { pinned = S.pinned, W = W, H = H, marks = Marks.spec }
 
 -- The popup open now ("" for none): `cal`. One at a time; `mantle toggle pop cal` works.
 local pop = state("pop", "")
@@ -307,6 +312,13 @@ local STRIP = Strip.build { edge = REST_EDGE, on_screen = I.edge, W = W, H = H, 
     from = (playing() and MV.from ~= "none") and MV.from or nil, from_visible = tick:map(function() return playing() end) }
 for _, node in ipairs(STRIP.menu.blobs) do blobs[#blobs + 1] = node end
 for _, node in ipairs(STRIP.more.blobs) do blobs[#blobs + 1] = node end
+-- The system marks beside the run (marks.lua), and the capture card from the capture mark
+-- (capture.lua; pop "capture").
+local MARKS = Marks.build { edge = REST_EDGE, on_screen = I.edge, W = W, H = H, letters = letters_fade,
+    from = (playing() and MV.from ~= "none") and MV.from or nil, from_visible = tick:map(function() return playing() end) }
+local CAP = Capture.card { edge = REST_EDGE, W = W, H = H, fill = FILL, seen = I.seen,
+    at = Marks.anchor(REST_EDGE, "capture", W, H), fallback = { x = AN.qs[1], y = AN.qs[2] } }
+for _, node in ipairs(CAP.blobs) do blobs[#blobs + 1] = node end
 
 -- The stack yields to every card over its place. It yields to the launcher wherever the two hang
 -- (the whole screen as its card): the launcher's field holds the keyboard, and the stack's buttons
@@ -314,7 +326,7 @@ for _, node in ipairs(STRIP.more.blobs) do blobs[#blobs + 1] = node end
 local NOTES = NT.build { edge = REST_EDGE, on_screen = I.edge, W = W, H = H, pal = pal, fill = FILL, seen = I.seen,
     letters = letters_fade, popups = (function()
         local r = { cal = CAL, launch = { x = 0, y = 0, w = W, h = H }, tray = STRIP.menu.card, more = STRIP.more.card,
-            power = SES.card }
+            power = SES.card, capture = CAP.card }
         for k, v in pairs(cards.rects) do r[k] = v end
         return r
     end)(), osd_open = osd_open,
@@ -332,6 +344,7 @@ local TIP = Tips.build { edge = REST_EDGE, on_screen = I.edge, W = W, H = H, fil
             glyphs_ptr = pointer("hit-glyphs"), mark_hover = hover("notes-mark"),
             mark_at = function() return NT.mark_at(REST_EDGE, W, H) end }
         for _, x in ipairs(STRIP.sources) do s[#s + 1] = x end
+        for _, x in ipairs(MARKS.sources) do s[#s + 1] = x end
         return s
     end)() }
 for _, node in ipairs(TIP.ink) do blobs[#blobs + 1] = node end
@@ -388,6 +401,8 @@ letters[#letters + 1] = osd_letters
 for _, l in ipairs(STRIP.letters) do letters[#letters + 1] = l end
 letters[#letters + 1] = STRIP.menu.letters
 letters[#letters + 1] = STRIP.more.letters
+for _, l in ipairs(MARKS.letters) do letters[#letters + 1] = l end
+letters[#letters + 1] = CAP.letters
 for _, l in ipairs(TIP.letters) do letters[#letters + 1] = l end
 for _, l in ipairs(SES.letters) do letters[#letters + 1] = l end
 
@@ -429,6 +444,8 @@ for _, h in ipairs(STRIP.hits) do hits[#hits + 1] = h end
 for _, h in ipairs(STRIP.menu.hits) do hits[#hits + 1] = h end
 for _, h in ipairs(STRIP.more.hits) do hits[#hits + 1] = h end
 for _, h in ipairs(SES.hits) do hits[#hits + 1] = h end
+for _, h in ipairs(MARKS.hits) do hits[#hits + 1] = h end
+for _, h in ipairs(CAP.hits) do hits[#hits + 1] = h end
 
 -- For tests and scripts (`mantle call world`): the settings this evaluation applied, the edge on
 -- screen, the workspaces as the beads show them (key:slot:flags, p populated, u urgent, a active,
@@ -471,6 +488,7 @@ local stage = panel {
         if pop:get() == "notes" then return NOTES.key(k) end
         if pop:get() == "tray" then return Tray.key(k) end
         if pop:get() == "power" then return SES.key(k) end
+        if pop:get() == "capture" then return CAP.key(k) end
         return cards.key(pop:get(), k)
     end,
     child = rect {

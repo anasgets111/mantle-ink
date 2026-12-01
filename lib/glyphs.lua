@@ -775,4 +775,10 @@ function M.weather(st, pal, o)
     return glyph(o.temp and M.W.weather_temp or M.W.weather, st, o, function(s) return weather(s, R, o) end)
 end
 
+-- The drawing kit, for marks drawn elsewhere in the same family (shell/marks.lua): the path
+-- helpers, the role cache, the glyph box (with `fade` on every colour), keyframes and the
+-- temperature's lettering.
+M.kit = { P = P, Mv = Mv, Ln = Ln, Qd = Qd, Cb = Cb, Ar = Ar, Zz = Zz, poly = poly, disc = disc, rrect = rrect,
+    keyed = keyed, roles = roles, glyph = glyph, seq = seq, temperature = temperature, lift = lift }
+
 return M

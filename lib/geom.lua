@@ -238,12 +238,43 @@ end
 -- `tray[i]`, frame px, nil when left out), the pitches, the run's extent (`a0` to `a1`), how many
 -- were left out and the "more" mark's centre (`more`, pitch `pm`), and on the dock how far it grows
 -- to the right (`xr`).
-function M.strip(edge, n, W, H, na, nt)
+--
+-- `mk` (optional) lists the system marks (shell/marks.lua) in the order they lie outwards from the
+-- run: { k, len (px along the stroke), prio, must }. They sit at the run's free end (left of it on
+-- the bar, above it on the rail, right of it on the dock), so a mark coming or going moves only the
+-- title, the empty rail or the dock's end, never an icon under the pointer (on a rail short of room
+-- the run's pitch closes up instead). `must` marks (privacy,
+-- recording, Caps Lock) always show, before the run, even past the room. The others, by `prio`,
+-- highest first, take only what the run leaves at its closest pitch (every app and tray item at
+-- S.min): apps have their "more" card, a mark left out has none and is simply not shown.
+-- `mark[k]` is each kept mark's centre; `lo`, `hi` are the extent of everything placed.
+M.STRIP.mgap = 4 -- between two marks
+function M.strip(edge, n, W, H, na, nt, mk)
     local S = M.STRIP
     local r = M.strip_room(edge, n, W, H)
     local pa, pt = S.app, S.tray
     if edge == "bottom" then pa, pt = S.dock_app, S.dock_tray end
-    local room = math.max(0, r.b - r.a)
+    local full = math.max(0, r.b - r.a)
+
+    -- The marks: which are kept, and their length.
+    mk = mk or {}
+    local keep, mtot = {}, 0
+    do
+        local reserve = (na + nt > 0) and ((na + nt) * S.min + ((na > 0 and nt > 0) and S.gap or 0) + S.gap) or 0
+        local function add_len(len) return mtot + len + (mtot > 0 and S.mgap or 0) end
+        for _, m in ipairs(mk) do if m.must then keep[m.k] = true; mtot = add_len(m.len) end end
+        local order = {}
+        for i, m in ipairs(mk) do if not m.must then order[#order + 1] = { m = m, i = i } end end
+        table.sort(order, function(x, y)
+            if (x.m.prio or 0) ~= (y.m.prio or 0) then return (x.m.prio or 0) > (y.m.prio or 0) end
+            return x.i < y.i
+        end)
+        for _, x in ipairs(order) do
+            if add_len(x.m.len) <= full - reserve then keep[x.m.k] = true; mtot = add_len(x.m.len) end -- must marks count too
+        end
+    end
+    local room = math.max(0, full - mtot - ((mtot > 0 and na + nt > 0) and S.gap or 0))
+
     local function total(a, t, ka, kt) return a * ka + t * kt + ((a > 0 and t > 0) and S.gap or 0) end
     local sa, st = na, nt
     local pm = 0
@@ -264,17 +295,35 @@ function M.strip(edge, n, W, H, na, nt)
     local len = total(sa, st, pa, pt) + pm
     local a0 = r.hold == "b" and (r.b - len) or r.a
     local o = { app = {}, tray = {}, pa = pa, pt = pt, pm = pm, a0 = a0, a1 = a0 + len, len = len,
-        hidden = (na - sa) + (nt - st), hidden_apps = na - sa, hidden_tray = nt - st, shown_apps = sa, shown_tray = st, room = room }
+        hidden = (na - sa) + (nt - st), hidden_apps = na - sa, hidden_tray = nt - st, shown_apps = sa, shown_tray = st, room = room,
+        mark = {}, mlen = mtot }
     local c = a0
     for i = 1, sa do o.app[i] = c + pa / 2; c = c + pa end
     if sa > 0 and st > 0 then c = c + S.gap end
     for i = 1, st do o.tray[i] = c + pt / 2; c = c + pt end
     if pm > 0 then o.more = c + pm / 2 end
-    -- The dock's right end: its cap (half its thickness) past the run's end, when that is past the base.
+
+    -- The marks, outwards from the run's free end.
+    o.lo, o.hi = o.a0, o.a1
+    if mtot > 0 then
+        local sign = r.hold == "b" and -1 or 1
+        local cur = (r.hold == "b" and o.a0 or o.a1) + sign * ((len > 0) and S.gap or 0)
+        for _, m in ipairs(mk) do
+            if keep[m.k] then
+                o.mark[m.k] = cur + sign * m.len / 2
+                cur = cur + sign * (m.len + S.mgap)
+            end
+        end
+        cur = cur - sign * S.mgap
+        if r.hold == "b" then o.lo = cur else o.hi = cur end
+    end
+    o.any = (len > 0 or mtot > 0)
+
+    -- The dock's right end: its cap (half its thickness) past what it holds, when that is past the base.
     o.xr = 0
-    if edge == "bottom" and len > 0 then
+    if edge == "bottom" and o.any then
         local base = M.stroke("bottom", W, H)
-        o.xr = math.max(0, o.a1 + 12 + M.DOCK_TH / 2 - (base.x + base.w))
+        o.xr = math.max(0, o.hi + 12 + M.DOCK_TH / 2 - (base.x + base.w))
     end
     return o
 end
@@ -295,10 +344,11 @@ function M.strip_hit(edge, c, pitch, W, H)
     return { x = x - w / 2, y = y - h / 2, w = w, h = h }
 end
 
--- Where the bar's title must end with the run laid out as `s` (M.strip): 40 px before it.
+-- Where the bar's title must end with the run and the marks laid out as `s` (M.strip): 40 px before
+-- them.
 function M.title_end(s, W, H)
     local L = M.letters("top", W, H)
-    if s and s.len > 0 then return s.a0 - 40 end
+    if s and s.any then return s.lo - 40 end
     return L.search.x - 40
 end
 
