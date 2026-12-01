@@ -259,12 +259,11 @@ local function picture(n, cx, cy, open)
             children = { image { source = n.image_path, fit = "cover", width = 56, height = 56, async = true } } }
     end
     if n.app_icon and n.app_icon ~= "" then
-        -- The card's own opacity doesn't reach this effect.shader layer (a parent's opacity stops at
-        -- it), so a dried card left its icon over the windows: the icon fades by itself.
+        -- No opacity above an effect.shader layer reaches it (not the card's, not this wrapper's), so
+        -- every dried card left its icon over the windows: the owner saw a column of phone icons.
+        -- `visible` does reach it; the icon goes at once as the card starts to dry.
         return rect { width = 34, height = 34, translate = { x = cx - 17, y = cy - 17 }, hittable = false,
-            opacity = open and 1 or 0,
-            animate = { opacity = open and { duration = P.FADE_IN, easing = "out_quad", delay = P.NOTE_IN, from = 0 }
-                or { duration = P.FADE_OUT, easing = "in_quad" } },
+            visible = open == true,
             children = { Ic.ink(n.app_icon, 34) } }
     end
     return rect { width = 2 * cx, height = 2 * cy, hittable = false, children = {
