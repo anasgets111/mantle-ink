@@ -46,7 +46,15 @@ local function owner(apps, w)
     return "win:" .. ((w.app_id ~= nil and w.app_id ~= "") and w.app_id or "?"), nil
 end
 
-local function windows_of(ws) return (type(ws) == "table" and ws.windows) or {} end
+-- The shell's own windows (the settings window, setwin.lua) are no apps on the stroke.
+local OWN = { ["ink-settings"] = true }
+local function windows_of(ws)
+    local out = {}
+    for _, w in ipairs((type(ws) == "table" and ws.windows) or {}) do
+        if not OWN[w.app_id or ""] then out[#out + 1] = w end
+    end
+    return out
+end
 
 -- `pinned`: the settings' list (anything else is no pins).
 function M.model(pinned)
