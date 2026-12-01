@@ -44,6 +44,8 @@ lists the features the owner picked; build nothing else without asking.
   night paper is one switch. No colour literal anywhere else in `shell/`.
 - In a bed the system bus is real. Reading is fine; actions that change this machine (Wi-Fi,
   Bluetooth, volume, brightness, radios, updates, idle inhibitors, power) need the owner.
+- `tools/nest.sh do` points D-Bus at the bed's own session bus while its shell runs, else at a dead
+  address: a `notify-send` under it never reaches the real desktop.
 - Every call that changes this machine goes through `shell/lib/act.lua` (`Act.run`). Run a shell
   in a bed with `NEST_SETENV=INK_DRY=1`, so those calls only log (`mantle -c <cfg> call dry`).
 - A new feature lives in its own file (`shell/cards/NAME.lua`, `shell/NAME.lua`); `shell.lua`,
