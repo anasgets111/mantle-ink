@@ -20,7 +20,7 @@ lists the features the owner picked; build nothing else without asking.
 | --- | --- |
 | `shell/` | The desktop: one Mantle config. `shell/lib/` holds the modules it requires |
 | `rigs/` | Small configs that answer one question each, with a `NOTES.md` giving the answer |
-| `tools/` | `nest.sh` (test beds) and the bed's `nest-inner.kdl` and `nest-bus.conf` |
+| `tools/` | `nest.sh` (test beds) and the bed's `nest-inner.kdl` and `nest-bus.conf`; `luals.sh` (lua-language-server over `shell/` with Mantle's stubs, per `.luarc.json`) |
 | `build/` | Generated: screenshots, bed state. Never committed |
 
 ## Rules
@@ -90,6 +90,6 @@ checkout's `build/nest`, and configs resolve from the current directory.
 
 | Changed | Run |
 | --- | --- |
-| `shell/` | `mantle -c shell check`, then a bed: `tools/nest.sh start NAME`, `run NAME shell`, `grab` |
+| `shell/` | `mantle -c shell check` and `tools/luals.sh` (add no new problems), then a bed: `tools/nest.sh start NAME`, `run NAME shell`, `grab` |
 | A shader | A small panel in a bed, then full size; `mantle -c <cfg> log` |
 | `tools/nest.sh` | `host-load`, `start`, `run`, `grab`, `stop`; then `list` is empty and `/run/user/1000/doc` is still mounted |

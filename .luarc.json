@@ -1,0 +1,35 @@
+{
+  "$schema": "https://raw.githubusercontent.com/LuaLS/vscode-lua/master/setting/schema.json",
+  "runtime.version": "Lua 5.4",
+  "runtime.path": ["shell/?.lua", "shell/?/init.lua"],
+  "runtime.pathStrict": true,
+  "runtime.builtin": {
+    "os": "disable",
+    "debug": "disable"
+  },
+  "workspace": {
+    "ignoreDir": ["build", "shell/user", "shell/bed", "rigs", "tools"],
+    "library": ["../../mantle/lua-meta"],
+    "checkThirdParty": false
+  },
+  "diagnostics": {
+    "severity": {
+      "unused-local": "Warning"
+    },
+    "neededFileStatus": {
+      "unused-local": "Any"
+    },
+    "groupSeverity": {
+      "type-check": "Warning",
+      "unbalanced": "Warning",
+      "strict": "Warning",
+      "global": "Warning"
+    },
+    "groupFileStatus": {
+      "type-check": "Any",
+      "unbalanced": "Any",
+      "strict": "Any",
+      "global": "Any"
+    }
+  }
+}
