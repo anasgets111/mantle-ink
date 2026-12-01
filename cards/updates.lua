@@ -221,7 +221,7 @@ function M.build(ctx)
         return true
     end
     open:on_change(function(o) if o then off:set(0) end end)
-    return { open = open, blobs = blobs, letters = K.letters_at(c, open, faces), hits = { K.hits_at(c, open, M.W, M.H, hits) },
+    return { open = open, blobs = blobs, letters = K.letters_at("updates", c, open, faces), hits = { K.hits_at(c, open, M.W, M.H, hits) },
         key = key, card = c, count = n, busy = busy }
 end
 

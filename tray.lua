@@ -209,7 +209,7 @@ function M.menu(ctx)
     faces[#faces + 1] = K.text(win.range, w - 30, M.TOP - 6 + M.ROWS * M.RH + 14, 15,
         { italic = true, align = "end", width = 140, opacity = 0.55 })
     local pos = card:map(function(c) return { x = c.x, y = c.y } end)
-    local letters = P.letters(open, { rect { width = 0, height = 0, translate = pos, hittable = false, children = faces } })
+    local letters = P.letters("tray", open, { rect { width = 0, height = 0, translate = pos, hittable = false, children = faces } })
     local hit = rect { width = 0, height = 0, translate = pos, visible = open, children = hits }
     return { blobs = blobs, letters = letters, hits = { hit }, card = card, open = open }
 end

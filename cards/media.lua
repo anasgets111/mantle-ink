@@ -316,7 +316,7 @@ function M.build(ctx)
         local t = p.title ~= "" and p.title or (p.identity ~= "" and p.identity or p.id)
         return K.short(t, 18)
     end, "")
-    return { open = open, blobs = blobs, letters = K.letters(c, open, faces), hits = hits, key = key, card = c, summary = summary,
+    return { open = open, blobs = blobs, letters = K.letters("media", c, open, faces), hits = hits, key = key, card = c, summary = summary,
         art = art, player = player }
 end
 

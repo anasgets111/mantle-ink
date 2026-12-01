@@ -384,7 +384,7 @@ function M.build(ctx)
         return "Return copies " .. e.payload
     end), 46, M.H - 30, 16, { italic = true, width = w - 92, opacity = 0.6 })
 
-    local letters = P.letters(open, { rect { width = c.w, height = c.h, translate = { x = c.x, y = c.y }, hittable = false,
+    local letters = P.letters("launch", open, { rect { width = c.w, height = c.h, translate = { x = c.x, y = c.y }, hittable = false,
         children = faces } })
 
     -- For tests: `mantle call launcher` gives the mode, the query, the window and the store.

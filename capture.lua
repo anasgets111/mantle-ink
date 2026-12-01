@@ -188,7 +188,7 @@ function M.card(o)
         box = { x = 40, y = y + 8, w = M.W - 70, h = 52 }, on_change = function(v) M.record(v) end })
     local pos = card:map(function(c) return { x = c.x, y = c.y } end)
     return { blobs = blobs, card = card, open = open,
-        letters = P.letters(open, { rect { width = 0, height = 0, translate = pos, hittable = false, children = faces } }),
+        letters = P.letters("capture", open, { rect { width = 0, height = 0, translate = pos, hittable = false, children = faces } }),
         hits = { rect { width = 0, height = 0, translate = pos, visible = open, children = hits } },
         key = function() return false end }
 end

@@ -35,6 +35,7 @@ local Pen = require("lib.pen")
 local C = require("lib.controls")
 local Ic = require("lib.icons")
 local Act = require("lib.act")
+local Gate = require("lib.gate")
 local WS = require("ws")
 local Lt = require("letters")
 local P = require("popups")
@@ -114,6 +115,9 @@ local yielding = nil
 -- takes Tab from the launcher's field (launcher.lua; the stack yields to the launcher wherever it is).
 local buttons_on = nil
 local function yields() return yielding ~= nil and yielding:get() == true end
+-- Per mount number, true once that card has been open P.NOTE_IN ms: its face's gate (lib/gate.lua)
+-- waits as its fade-in does, so a sender's emoji never shows over the drip. Built by N.build.
+local leads = {}
 -- A button's face, dimmed while its hit area is gone (the launcher holds the keyboard), so a drawn
 -- button never looks live when it isn't.
 local function gated(f)
@@ -411,18 +415,26 @@ local function card_face(e)
             x = x + bw + 8
         end
     end
-    local kids = {}
-    kids[#kids + 1] = rect { width = w, height = h, origin = { x = 0.5, y = 0.5 }, hittable = false,
+    local face = rect { width = w, height = h, origin = { x = 0.5, y = 0.5 }, hittable = false,
         scale = press:map(function(p) return p and 0.97 or 1 end), animate = { scale = { duration = 90, easing = "out_quad" } },
         children = faces }
-    for _, x in ipairs(hits) do kids[#kids + 1] = x end
-    -- The send blot's own hit area takes the click; it sits last, over the card's.
+    -- The faces fade gated (lib/gate.lua: a card yielding to a popup stays mounted at 0, emoji and
+    -- all), on a node of their own, so the slide's tween never holds the gate open. The hit areas sit
+    -- outside the gate, so the card takes clicks while its lettering waits; the send blot's own hit
+    -- area sits last, over the card's.
     return rect {
         width = 0, height = 0, translate = { x = 0, y = dir(ctx.edge) * e.off }, hittable = open,
-        opacity = open and 1 or 0,
-        animate = { translate = MOVE, opacity = open and { duration = P.FADE_IN, easing = "out_quad", delay = P.NOTE_IN, from = 0 }
-            or { duration = P.FADE_OUT, easing = "in_quad" } },
-        children = { rect { width = w, height = h, translate = { x = c.x, y = c.y }, children = kids } },
+        animate = { translate = MOVE },
+        children = {
+            rect(Gate.fade("note-face-" .. m, open, {
+                width = 0, height = 0,
+                opacity = open and 1 or 0,
+                animate = { opacity = open and { duration = P.FADE_IN, easing = "out_quad", delay = P.NOTE_IN, from = 0 }
+                    or { duration = P.FADE_OUT, easing = "in_quad" } },
+                children = { rect { width = w, height = h, translate = { x = c.x, y = c.y }, hittable = false, children = { face } } },
+            }, leads[m])),
+            rect { width = w, height = h, translate = { x = c.x, y = c.y }, children = hits },
+        },
     }
 end
 
@@ -550,9 +562,7 @@ local function history(c, is_open)
         on_click = function()
             for _, n in ipairs(feed_now()) do mantle.notifications:dismiss(n.id) end
         end }
-    local kids = {
-        -- The card swallows clicks; the rows take theirs.
-        rect { width = w, height = h, visible = is_open, on_click = function() end },
+    local faces = {
         label("Notifications", 40, 58, 30, { italic = true, width = 260 }),
         rect { width = w - 72, height = 1.4, background = PEN, opacity = 0.22, translate = { x = 36, y = 140 },
             animate = { background = FADE }, hittable = false },
@@ -563,17 +573,25 @@ local function history(c, is_open)
             list { width = LW, height = LH, items = rows, key = key, each = row_node, scroll = scroll("notes-history") },
         } },
     }
+    -- Its rows hold the senders' text, emoji and all: the faces are gated (lib/gate.lua), so nothing
+    -- stays once they have faded. The card's own hit areas sit outside the gate, so it swallows and
+    -- takes clicks while its lettering waits; the rows' clicks come with their faces.
+    local kids = {
+        -- The card swallows clicks; the rows take theirs.
+        rect { width = w, height = h, visible = is_open, on_click = function() end },
+        rect(Gate.fade("notes-history", is_open, {
+            width = w, height = h,
+            opacity = is_open:map(function(o) return o and 1 or 0 end),
+            animate = is_open:map(function(o)
+                return { opacity = { duration = o and P.FADE_IN or P.FADE_OUT, easing = o and "out_quad" or "in_quad",
+                    delay = o and P.LETTERS_IN or 0 } }
+            end),
+            children = faces,
+        }, P.LETTERS_IN)),
+    }
     for _, x in ipairs(tog_hits) do kids[#kids + 1] = x end
     for _, x in ipairs(clr_hits) do kids[#kids + 1] = x end
-    return rect {
-        width = w, height = h, translate = { x = c.x, y = c.y },
-        opacity = is_open:map(function(o) return o and 1 or 0 end),
-        animate = is_open:map(function(o)
-            return { opacity = { duration = o and P.FADE_IN or P.FADE_OUT, easing = o and "out_quad" or "in_quad",
-                delay = o and P.LETTERS_IN or 0 } }
-        end),
-        children = kids,
-    }
+    return rect { width = w, height = h, translate = { x = c.x, y = c.y }, children = kids }
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -675,6 +693,16 @@ function N.build(o)
     end)
     hold:on_change(function(v) mantle.notifications:hold_expiry(v and 300 or 0) end)
     timer(1, function() mantle.notifications:hold_expiry(hold:get() and 300 or 0) end)
+
+    -- The faces' leads: built here, once per evaluation, so a face rebuilt by its list keeps them.
+    for m = 1, N.POOL do
+        local opened = computed({ stack, yielding }, function(s, y)
+            if y then return false end
+            for _, e in ipairs(s or {}) do if e.m == m then return e.phase == "in" end end
+            return false
+        end)
+        leads[m] = delay(opened, P.NOTE_IN)
+    end
 
     local out = { typing = typing }
     out.cancel = function() replying:set("") end

@@ -388,13 +388,22 @@ do
     end)
 end
 fx.status = STATUS
+-- `letters_at` names the move generation whose lettering has landed, as `beads_at` the beads': the
+-- groups' gates (lib/gate.lua) keep a title's emoji hidden until then, as its fade-in waits.
+local letters_at = state("letters_at", -1)
+local lead = nil
+if playing() then
+    local gen = MV.gen
+    timer(math.max(1, math.floor((MV.def.letters_in - elapsed) * 1000)), function() letters_at:set(gen) end)
+    lead = letters_at:map(function(g) return g == gen end)
+end
 for _, e in ipairs({ "top", "left", "bottom" }) do
     local shown = (I.edge == e)
     local delay = (shown and playing()) and math.max(0, (MV.def.letters_in - elapsed) * 1000) or 0
-    letters[#letters + 1] = Lt.group(e, F, W, H, shown, math.floor(delay), fx)
+    letters[#letters + 1] = Lt.group(e, F, W, H, shown, math.floor(delay), fx, (shown and delay > 0) and lead or nil)
 end
 for _, m in ipairs(mark_layers) do letters[#letters + 1] = m end
-letters[#letters + 1] = P.letters(cal.open, cal_letters)
+letters[#letters + 1] = P.letters("cal", cal.open, cal_letters)
 letters[#letters + 1] = LN.letters
 for _, l in ipairs(cards.letters) do letters[#letters + 1] = l end
 for _, m in ipairs(NOTES.marks) do letters[#letters + 1] = m end

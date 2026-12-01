@@ -17,6 +17,7 @@
 local G = require("lib.geom")
 local Pal = require("lib.palette")
 local Lt = require("letters")
+local Gate = require("lib.gate")
 local WS = require("ws")
 local M = {}
 
@@ -252,23 +253,29 @@ function M.build(o)
     end
     local ink = drop("tip-ink", o.fill, 0)
     local collar = drop("tip-collar", o.paper, M.COLLAR)
-    -- The name, landing once the drop has spread.
+    -- The name, landing once the drop has spread. It keeps the last text while off (a tray item's
+    -- tooltip, an app's name), so its fade is gated (lib/gate.lua), on a node of its own: the slide
+    -- would hold the gate open.
     local letters = rect {
         id = "tip-letters", width = 0, height = 0, hittable = false,
         translate = content:map(function(c) return { x = c.x + c.ox, y = c.y + c.oy } end),
-        animate = computed({ on }, function(v)
-            return { translate = SLIDE, opacity = v and { duration = 160, easing = "out_quad", delay = 180 } or { duration = 70 } }
-        end),
-        opacity = on:map(function(v) return v and 1 or 0 end),
-        children = { rect {
-            width = content:map(function(c) return c.w - 20 end), height = SIZE * 1.6,
-            translate = content:map(function(c) return { x = -(c.w - 20) / 2, y = -SIZE * 0.8 } end),
-            animate = { width = SLIDE, translate = SLIDE },
-            children = { text { content = content:map(function(c) return c.text end), font = Lt.SERIF, italic = true,
-                font_size = SIZE, letter_spacing = 0.3, foreground = Lt.PEN, animate = { foreground = Pal.fade },
-                width = content:map(function(c) return c.w - 20 end), text_align = "center", align_v = "center", elide = "end",
-                translate = { x = 0, y = SIZE * Lt.OPTICAL } } },
-        } },
+        animate = { translate = SLIDE },
+        children = { rect(Gate.fade("tip-letters", on, {
+            width = 0, height = 0,
+            animate = on:map(function(v)
+                return { opacity = v and { duration = 160, easing = "out_quad", delay = 180 } or { duration = 70 } }
+            end),
+            opacity = on:map(function(v) return v and 1 or 0 end),
+            children = { rect {
+                width = content:map(function(c) return c.w - 20 end), height = SIZE * 1.6,
+                translate = content:map(function(c) return { x = -(c.w - 20) / 2, y = -SIZE * 0.8 } end),
+                animate = { width = SLIDE, translate = SLIDE },
+                children = { text { content = content:map(function(c) return c.text end), font = Lt.SERIF, italic = true,
+                    font_size = SIZE, letter_spacing = 0.3, foreground = Lt.PEN, animate = { foreground = Pal.fade },
+                    width = content:map(function(c) return c.w - 20 end), text_align = "center", align_v = "center", elide = "end",
+                    translate = { x = 0, y = SIZE * Lt.OPTICAL } } },
+            } },
+        }, 180)) },
     }
 
     action("tips", function()

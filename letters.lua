@@ -6,6 +6,7 @@
 local G = require("lib.geom")
 local Gl = require("lib.glyphs")
 local Pal = require("lib.palette")
+local Gate = require("lib.gate")
 local M = {}
 M.SERIF = "P052"
 -- The lettering's palette and its pen, shared with popups.lua. The pen and the glyphs' roles don't
@@ -74,12 +75,13 @@ local function centred(content, x, y, size, italic, rotate, scale, opts)
     }
 end
 
--- One edge's lettering group. `shown` is the edge's opacity target, `delay_ms` when it fades in.
+-- One edge's lettering group. `shown` is the edge's opacity target, `delay_ms` when it fades in;
+-- `lead` (a signal, or nil) turns true once that wait is over (lib/gate.lua).
 -- `fx` holds the hover signals of the clock, the search glyph and the status glyphs and whether
 -- each is pressed, `title_x` and `title_w` (signals: where the title may start, after the workspace
 -- beads, and its width), and `status` (the glyphs' states, as M.glyphs takes them).
 local SHIFT = { duration = 420, easing = "in_out_cubic" }
-function M.group(edge, F, W, H, shown, delay_ms, fx)
+function M.group(edge, F, W, H, shown, delay_ms, fx, lead)
     fx = fx or {}
     local L = G.letters(edge, W, H)
     local kids = {}
@@ -110,12 +112,13 @@ function M.group(edge, F, W, H, shown, delay_ms, fx)
     end
     kids[#kids + 1] = centred(F.clock, L.clock.x, L.clock.y, L.clock.size, false, L.clock.rotate,
         touch(fx.clock_hover, fx.clock_pressed))
-    return rect {
+    -- Gated (lib/gate.lua): a hidden edge's group holds the window title, emoji and all.
+    return rect(Gate.fade("letters-" .. edge, shown, {
         id = "letters-" .. edge, width = W, height = H, hittable = false,
         opacity = shown and 1 or 0,
         animate = { opacity = { duration = shown and 260 or 180, easing = shown and "out_quad" or "in_quad", delay = shown and delay_ms or 0 } },
         children = kids,
-    }
+    }, lead))
 end
 
 return M

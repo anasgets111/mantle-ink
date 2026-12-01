@@ -220,7 +220,7 @@ function M.more_card(o)
         end })
     local pos = card:map(function(c) return { x = c.x, y = c.y } end)
     return { blobs = blobs, card = card,
-        letters = P.letters(open, { rect { width = 0, height = 0, translate = pos, hittable = false, children = faces } }),
+        letters = P.letters("more", open, { rect { width = 0, height = 0, translate = pos, hittable = false, children = faces } }),
         hits = { rect { width = 0, height = 0, translate = pos, visible = open, children = hits } } }
 end
 

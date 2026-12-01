@@ -179,7 +179,7 @@ function M.build(ctx)
         else return false end
         return true
     end
-    return { open = open, blobs = blobs, letters = K.letters(c, open, faces), hits = hits, key = key, card = c }
+    return { open = open, blobs = blobs, letters = K.letters("bt", c, open, faces), hits = hits, key = key, card = c }
 end
 
 return M

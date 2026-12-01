@@ -202,7 +202,7 @@ function M.build(ctx)
         end
         return #(a.devices or {}) > 0 and "out of reach" or "none"
     end, "")
-    return { open = open, blobs = blobs, letters = K.letters(c, open, faces), hits = hits, key = key, card = c, summary = summary }
+    return { open = open, blobs = blobs, letters = K.letters("phone", c, open, faces), hits = hits, key = key, card = c, summary = summary }
 end
 
 return M

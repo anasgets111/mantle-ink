@@ -105,7 +105,7 @@ function M.build(ctx)
         return rect { width = w, height = M.H, hittable = false,
             opacity = cond:map(function(v) return v and 1 or 0 end), animate = { opacity = Pen.ease(140) }, children = kids }
     end
-    local letters = P.letters(open, { rect { width = c.w, height = c.h, translate = at, hittable = false,
+    local letters = P.letters("power", open, { rect { width = c.w, height = c.h, translate = at, hittable = false,
         children = { layer(menu, mfaces), layer(asking, afaces) } } })
 
     local function key(k)

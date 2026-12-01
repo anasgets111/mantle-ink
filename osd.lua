@@ -115,7 +115,7 @@ function M.build(o)
         rect { width = M.W, height = M.H, opacity = kind:map(function(x) return x == "layout" and 0 or 1 end), children = { slider } },
         Pen.label(Lt.pal, name, 76, 40, 24, { italic = true, width = M.W - 96, opacity = only("layout") }),
     }
-    local letters = P.letters(open, { rect { width = M.W, height = M.H, translate = { x = c.x, y = c.y }, children = kids } }, 300)
+    local letters = P.letters("osd", open, { rect { width = M.W, height = M.H, translate = { x = c.x, y = c.y }, children = kids } }, 300)
     return ink, letters, open, c
 end
 

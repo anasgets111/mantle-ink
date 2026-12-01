@@ -10,6 +10,7 @@ local Mv = require("lib.moves")
 local Pal = require("lib.palette")
 local Gl = require("lib.glyphs")
 local Lt = require("letters")
+local Gate = require("lib.gate")
 local P = {}
 -- Colours by role (lib/palette.lua): the lettering is the pen, knocked out of the ink, as on the
 -- stroke. A closed popup is invisible, so its colours fade on the plain entry (COLOUR) even at
@@ -197,8 +198,11 @@ end
 P.IDS = IDS
 function P.compiled(c) return keys(c), card_props(c) end
 
--- Lettering that lands once the ink has spread (after `delay` ms) and leaves as it dries.
-function P.letters(is_open, kids, delay, extra)
+-- Lettering that lands once the ink has spread (after `delay` ms) and leaves as it dries. `name`
+-- names its gate (lib/gate.lua), one per card: a closed card stays mounted at opacity 0, and the
+-- outside text it holds (titles, SSIDs, device names, menu labels) would leave its emoji over the
+-- windows.
+function P.letters(name, is_open, kids, delay, extra)
     local node = {
         hittable = false,
         opacity = is_open:map(function(o) return o and 1 or 0 end),
@@ -209,7 +213,7 @@ function P.letters(is_open, kids, delay, extra)
         children = kids,
     }
     for k, v in pairs(extra or {}) do node[k] = v end
-    return rect(node)
+    return rect(Gate.fade("card-" .. name, is_open, node, delay or P.LETTERS_IN))
 end
 
 -- Text whose capitals and figures are centred on y, starting at x (or centred on it, or ending

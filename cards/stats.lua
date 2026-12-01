@@ -146,7 +146,7 @@ function M.build(ctx)
         return false
     end
     local summary = cpu:map(function(v) return "processor " .. pct(v) end)
-    return { open = open, blobs = blobs, letters = K.letters(c, open, faces), hits = hits, key = key, card = c, summary = summary }
+    return { open = open, blobs = blobs, letters = K.letters("stats", c, open, faces), hits = hits, key = key, card = c, summary = summary }
 end
 
 return M

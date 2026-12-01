@@ -39,8 +39,8 @@ function K.card_at(ctx, name, w, h, mark)
 end
 
 -- The faces of a `K.card_at` card, as K.letters'.
-function K.letters_at(c, open, faces)
-    return P.letters(open, { rect { width = 0, height = 0, translate = c:map(function(v) return { x = v.x, y = v.y } end),
+function K.letters_at(name, c, open, faces)
+    return P.letters(name, open, { rect { width = 0, height = 0, translate = c:map(function(v) return { x = v.x, y = v.y } end),
         hittable = false, children = faces } })
 end
 
@@ -54,8 +54,9 @@ function K.hits_at(c, open, w, h, hits)
 end
 
 -- The card's faces as one lettering node: lands once the ink has spread, leaves as it dries.
-function K.letters(c, open, faces)
-    return P.letters(open, { rect { width = c.w, height = c.h, translate = { x = c.x, y = c.y }, hittable = false,
+-- `name`: the card's (its gate's, popups.lua's P.letters).
+function K.letters(name, c, open, faces)
+    return P.letters(name, open, { rect { width = c.w, height = c.h, translate = { x = c.x, y = c.y }, hittable = false,
         children = faces } })
 end
 
