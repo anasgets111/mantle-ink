@@ -1,6 +1,8 @@
--- The system marks on the stroke (SCOPE.md's keyboard, privacy, updates, weather and recording),
+-- The system marks on the stroke (SCOPE.md's tray, keyboard, privacy, updates, weather and recording),
 -- pen drawings in the status glyphs' family (lib/glyphs.lua, its `kit`), from rigs/glyphs' unpicked
 -- marks:
+--   tray     a drawer, while the tray has items (tray.lua); vermilion while one needs attention. A
+--            click opens the card listing them (pop "trays")
 --   weather  the sky and the temperature (weather.lua), while the settings name a place
 --   layout   the layout's short name in a key outline, while more than one layout is configured; a
 --            click switches to the next
@@ -12,20 +14,19 @@
 --   caps     an outlined arrow over a bar, while Caps Lock is on
 --   camera, mic, screen   while an app uses the camera, the microphone or shares the screen
 --
--- All in the pen, none in vermilion. Vermilion is for warnings (an urgent workspace, a critical
+-- All in the pen, none in vermilion but the drawer's call. Vermilion is for warnings (an urgent workspace, a critical
 -- battery): something to act on now. A camera or microphone in use is nearly always a call the
 -- owner started and watches; vermilion beside it for an hour would teach the eye to skip vermilion.
 -- A privacy mark is absent unless something is in use, so its arrival is the signal, and its
 -- tooltip names the apps.
 --
--- Where: at the free end of the apps and tray run (lib/geom.lua's strip, `mk`): left of it on the
--- bar, above it on the rail, right of it on the dock. A mark coming or going moves only the title,
--- the empty rail or the dock's end, never an app under the pointer (unless the rail is short of
--- room, when the run's pitch closes up). Outwards from the run: capture,
--- layout, weather (there most of the time), then updates, Caps Lock, camera, microphone, screen
--- (coming and going). Where room is short (the rail) the privacy marks, Caps Lock and the recording
--- always show; updates, the layout, the weather and an idle capture mark (kept in that order) take
--- only the room the apps and tray leave at their closest pitch.
+-- Where: one run held against the search glyph (lib/geom.lua's strip): growing left of it on the
+-- bar, up from it on the rail, right of the history mark on the dock. Outwards: the tray's drawer,
+-- capture, layout, weather (there most of the time), then updates, Caps Lock, camera, microphone,
+-- screen (coming and going). Where room is short (a rail crowded by beads) the drawer, the privacy
+-- marks, Caps Lock and the recording go first; updates, the layout, the weather and an idle capture
+-- mark (kept in that order) take what is left; what doesn't fit is left out. While the beads unfold
+-- over the run (the rail), the marks they would cover fade.
 --
 -- Keys of the faces' list and hover names are the kinds above, fixed strings. A dry shell takes
 -- stand-ins from `mantle set marks_fake '{...}'` (caps, layout = "Arabic (Egypt)", camera, mic,
@@ -37,6 +38,8 @@ local Act = require("lib.act")
 local Lt = require("letters")
 local Wx = require("weather")
 local Cap = require("capture")
+local Tray = require("tray")
+local WS = require("ws")
 local M = {}
 
 local K = Gl.kit
@@ -46,10 +49,10 @@ local MOVE = { duration = 420, easing = "in_out_cubic" }
 local TOUCH = { duration = 120, easing = "out_quad" }
 
 -- Outwards from the run.
-M.KINDS = { "capture", "layout", "weather", "updates", "caps", "camera", "mic", "screen" }
+M.KINDS = { "tray", "capture", "layout", "weather", "updates", "caps", "camera", "mic", "screen" }
 local PRIO = { updates = 5, layout = 4, weather = 2, capture = 1 }
-local MUST = { caps = true, camera = true, mic = true, screen = true }
-local CLICKS = { layout = true, updates = true, capture = true }
+local MUST = { tray = true, caps = true, camera = true, mic = true, screen = true }
+local CLICKS = { tray = true, layout = true, updates = true, capture = true }
 
 local fake = state("marks_fake", false)
 local pop = state("pop", "")
@@ -93,6 +96,11 @@ end
 local function words(k, v, wtip)
     local function list(l) return table.concat(l, ", ") end
     if k == "caps" then return "Caps Lock on" end
+    if k == "tray" then
+        local t = v.n == 1 and "Tray  ·  1 item" or ("Tray  ·  " .. v.n .. " items")
+        if #v.calls > 0 then t = t .. "  ·  " .. table.concat(v.calls, ", ") .. " asks" end
+        return t
+    end
     if k == "camera" then return "Camera in use  ·  " .. list(v) end
     if k == "mic" then return "Microphone in use  ·  " .. list(v) end
     if k == "screen" then return "Screen shared  ·  " .. list(v) end
@@ -147,8 +155,8 @@ function M.model(o)
     local up = mantle.updates:map(function(u) return u end, false)
     kb:on_change(function(k) if k then learn(k.active_layout) end end)
     do local k = kb:get(); if k then learn(k.active_layout) end end
-    M.status = computed({ kb, pv, up, Cap.recording, wx, shorts, fake, Pal.reduced_motion },
-        function(k, p, u, rec, w, sh, f, calm)
+    M.status = computed({ kb, pv, up, Cap.recording, wx, shorts, fake, Pal.reduced_motion, Tray.items },
+        function(k, p, u, rec, w, sh, f, calm, tray)
             f = (Act.dry and type(f) == "table") and f or {}
             local s = { calm = calm == true }
             -- Keyboard.
@@ -172,6 +180,10 @@ function M.model(o)
             s.recording = (f.recording == true) or rec == true
             s.weather = (w and w.kind ~= "none") and w or false
             s.capture = { rec = s.recording }
+            -- The tray's drawer.
+            local calls = {}
+            for _, t in ipairs(tray or {}) do if t.attention then calls[#calls + 1] = t.name ~= "" and t.name or "an item" end end
+            s.tray = (#(tray or {}) > 0) and { n = #tray, calls = calls } or false
             return s
         end, { calm = false, capture = { rec = false } })
     local function spec(dir)
@@ -181,9 +193,7 @@ function M.model(o)
                 local v = s[k]
                 if v then
                     local must = MUST[k] or (k == "capture" and s.recording) or false
-                    -- `name`: its row in the "more" card, should a full rail leave it out (geom.lua).
-                    l[#l + 1] = { k = k, len = len_of(k, v, dir), prio = PRIO[k] or 0, must = must,
-                        name = must and words(k, v) or nil }
+                    l[#l + 1] = { k = k, len = len_of(k, v, dir), prio = PRIO[k] or 0, must = must }
                 end
             end
             return l
@@ -198,6 +208,17 @@ end
 
 local function R() return K.roles(Lt.pal) end
 local function box(w, kids) return K.glyph(w or 30, { kind = "on" }, { fade = FADE }, function() return kids end) end
+
+-- The tray: a drawer pulled a little open, its handle; vermilion while an item asks for attention.
+local function drawer(call)
+    local r = R()
+    local c = call and r.verm or r.pen
+    return box(30, {
+        P { commands = { Mv(7.4, 12.6), Ln(7.4, 7.4), Ln(22.6, 7.4), Ln(22.6, 12.6) }, stroke = c, stroke_width = 1.5 },
+        P { commands = K.rrect(4.6, 12.6, 25.4, 23.6, 2.4), stroke = c, stroke_width = 1.9 },
+        P { commands = { Mv(12.2, 17.6), Ln(17.8, 17.6) }, stroke = c, stroke_width = 2.2 },
+    })
+end
 
 local function caps()
     local r = R()
@@ -293,6 +314,7 @@ local function draw(k, v, dir, len, calm)
         return rect { width = w, height = h, translate = { x = -w / 2 + (dx or 0), y = -h / 2 + (dy or 0) }, hittable = false,
             children = { node } }
     end
+    if k == "tray" then return { at(drawer(#v.calls > 0), 30, 30) } end
     if k == "caps" then return { at(caps(), 30, 30) } end
     if k == "camera" then return { at(camera(), 30, 30) } end
     if k == "mic" then return { at(mic(), 30, 30) } end
@@ -333,10 +355,7 @@ local function placed(edge, W, H)
             local c = l.L.mark and l.L.mark[k]
             if c and s[k] then
                 local x, y = G.along(edge, c, l.n, W, H)
-                -- `ms`: a full rail draws the marks smaller (geom.lua's squeeze); `len` is as laid out.
-                local ms = l.L.mscale or 1
-                out[#out + 1] = { k = k, v = s[k], c = c, len = len_of(k, s[k], dir) * ms, full = len_of(k, s[k], dir), ms = ms,
-                    x = x, y = y, calm = s.calm }
+                out[#out + 1] = { k = k, v = s[k], c = c, len = len_of(k, s[k], dir), x = x, y = y, calm = s.calm }
             end
         end
         return out
@@ -355,6 +374,8 @@ end
 
 local function group(edge, W, H, shown, delay, visible, press)
     local dir = edge == "left" and "v" or "h"
+    -- How far the beads reach along the stroke now (unfolded, they can run over the rail's marks).
+    local reach = WS.cur_n:map(function(n) return edge ~= "bottom" and G.after_beads(edge, n, W, H) or -math.huge end)
     return rect {
         id = "sysmarks-" .. edge, width = W, height = H, hittable = false, visible = visible,
         opacity = shown and 1 or 0,
@@ -370,9 +391,9 @@ local function group(edge, W, H, shown, delay, visible, press)
                     width = 0, height = 0, translate = { x = e.x, y = e.y }, opacity = 1, hittable = false,
                     animate = { translate = MOVE, opacity = { duration = 260, easing = "out_quad", from = 0 },
                         exit = { duration = 160, easing = "in_quad", opacity = 0 } },
-                    children = { rect { width = 0, height = 0, scale = sc, animate = { scale = TOUCH },
-                        children = { rect { width = 0, height = 0, scale = e.ms or 1, animate = { scale = MOVE },
-                            children = draw(e.k, e.v, dir, e.full or e.len, e.calm) } } } },
+                    children = { rect { width = 0, height = 0, scale = sc, animate = { scale = TOUCH, opacity = TOUCH },
+                        opacity = reach:map(function(r) return (e.c - e.len / 2 < r + 4) and 0 or 1 end),
+                        children = draw(e.k, e.v, dir, e.len, e.calm) } },
                 }
             end,
         } },
@@ -391,6 +412,8 @@ local function click(k)
         pop:set(pop:get() == "updates" and "" or "updates")
     elseif k == "capture" then
         pop:set(pop:get() == "capture" and "" or "capture")
+    elseif k == "tray" then
+        pop:set(pop:get() == "trays" and "" or "trays")
     end
 end
 
@@ -417,7 +440,12 @@ function M.build(o)
             for _, x in ipairs(l) do if x.k == k then return x end end
             return false
         end)
-        local r = e:map(function(x) return x and G.strip_hit(edge, x.c, x.len + G.STRIP.mgap, W, H) or false end)
+        -- Covered by the unfolded beads (the rail): no hit area, so a bead under it takes the click.
+        local r = computed({ e, WS.cur_n }, function(x, n)
+            if not x then return false end
+            if edge ~= "bottom" and x.c - x.len / 2 < G.after_beads(edge, n, W, H) + 4 then return false end
+            return G.strip_hit(edge, x.c, x.len + G.STRIP.mgap, W, H)
+        end)
         out.hits[#out.hits + 1] = rect {
             width = r:map(function(v) return v and v.w or 1 end), height = r:map(function(v) return v and v.h or 1 end),
             translate = r:map(function(v) return v and { x = v.x, y = v.y } or { x = -10, y = -10 } end),

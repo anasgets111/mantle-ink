@@ -120,39 +120,58 @@ function M.stroke_sources(o)
             return { text = t, x = mx, y = my }
         end, false))
     end
-    -- The beads and their dripped drops, by drops.lua's pool: slot j, or on the dock the j-th bead
-    -- from its right end. One source for them all: which slot the pointer is on, then that one
-    -- workspace's words. (One `computed` per slot, each over the workspaces, cost 4.2 ms of CPU on a
-    -- workspace push in the live log: every slot redid its lookup, and the tip read all of them.)
-    local names = mantle.workspaces:map(function(w)
-        local o2 = {}
-        for _, out_ in ipairs((w and w.outputs) or {}) do
-            for _, e in ipairs(out_.workspaces or {}) do o2[tostring(e.id)] = { name = e.name, number = e.number } end
-        end
-        return o2
-    end, {})
+    -- The beads, by drops.lua's pool: slot j, or on the dock the j-th bead from its right end (the ⊕
+    -- is the last slot). One source for them all: which slot the pointer is on, then that one
+    -- workspace's words. (One `computed` per slot cost 4.2 ms of CPU on a workspace push.) Unfolded,
+    -- each bead's name is in the stroke and a bead with windows opens its drop, so the tip speaks
+    -- only for an empty bead, and hangs past where a drop would.
     local hv = {}
-    for j = 0, G.slots(edge, W, H) - 1 do
-        hv[#hv + 1] = hover("ws-bead-" .. j)
-        hv[#hv + 1] = hover("ws-drop-" .. j)
-    end
-    -- The slot under the pointer, -1 for none.
+    for j = 0, G.slots(edge, W, H) - 1 do hv[#hv + 1] = hover("ws-bead-" .. j) end
     local at = computed(hv, function(...)
         local hs = { ... }
-        for k = 1, #hs do if hs[k] then return (k - 1) // 2 end end
+        for k = 1, #hs do if hs[k] then return k - 1 end end
         return -1
     end, -1)
-    add("bead", at:map(function(j) return j >= 0 end), computed({ at, WS.shown, WS.n, names }, function(j, s, n, nm)
+    local bead = computed({ at, WS.items, WS.cur_n }, function(j, s, n)
         if j < 0 then return false end
-        local i = edge == "bottom" and ((n or 0) - 1 - j) or j
+        local i = edge == "bottom" and ((n or 1) - 2 - j) or j
         local e = (s and i >= 0) and WS.at_slot(s, i) or nil
-        if not e then return false end
-        local x, y = G.bead(edge, i, e.n, W, H)
-        local m = nm[tostring(e.id)] or {}
-        local t = m.name or ("Workspace " .. tostring(m.number or (i + 1)))
-        if m.name and m.number then t = m.number .. "  ·  " .. m.name end
-        if e.urg then t = t .. "  ·  urgent" elseif not e.pop then t = t .. "  ·  empty" end
+        if not e or #e.wins > 0 then return false end
+        local x, y = G.bead(edge, e.slot, e.n, W, H)
+        local t = e.label
+        if e.name and e.number and e.name ~= tostring(e.number) then t = e.number .. "  ·  " .. e.name end
+        t = t .. (e.urg and "  ·  urgent" or "  ·  empty")
         return { text = t, x = x, y = y, deep = true }
+    end, false)
+    add("bead", bead:map(function(b) return b ~= false end), bead)
+    -- The ⊕: where it goes.
+    local ph = hover("ws-plus")
+    add("plus", ph, computed({ ph, WS.cur_n, WS.empty, WS.unfold }, function(_, n, em, u)
+        local x, y = G.bead(edge, n - 1, n, W, H)
+        -- Unfolded, past where a neighbour's drop could hang.
+        return { text = em and ("Go to an empty workspace  ·  " .. em.label) or "No empty workspace", x = x, y = y, deep = u }
+    end, false))
+    -- The open drop's icons: the window's title and app, hanging past the drop.
+    local Dr = require("drops")
+    local ih = {}
+    for i = 1, G.PILL.cols * G.PILL.rows do ih[#ih + 1] = hover("ws-icon-" .. i) end
+    local cell = computed(ih, function(...)
+        local hs = { ... }
+        for k = 1, #hs do if hs[k] then return k end end
+        return 0
+    end, 0)
+    local Dock = require("dock")
+    add("icon", cell:map(function(k) return k > 0 end), computed({ cell, Dr.cells(edge, W, H) }, function(k, c)
+        local x = k > 0 and c.list[k] or nil
+        if not x then return false end
+        local q = c.q
+        local _, _, th = G.inward(edge)
+        local t = x.more and (x.more .. " more windows") or Dock.tip(x.win, x.app)
+        -- Past the pill: its far side from the stroke's centre line, plus a margin.
+        local reach = q.near + ((edge == "left") and q.w or q.h) + 20 - th / 2
+        local bx, by = q.bx, q.by
+        if edge == "left" then by = x.y else bx = x.x end
+        return { text = t, x = bx, y = by, reach = reach + th / 2 }
     end, false))
     return out
 end
@@ -214,7 +233,7 @@ function M.build(o)
             return c
         end
         local w, h = width_of(inf.text), G.TIP.h
-        local p = G.tip(edge, inf.x, inf.y, w, h, inf.deep, W, H)
+        local p = G.tip(edge, inf.x, inf.y, w, h, inf.deep, W, H, inf.reach)
         last = { on = true, text = inf.text, x = inf.x, y = inf.y, w = w, h = h, ox = p.ox, oy = p.oy, neck = p.neck, deep = inf.deep }
         return last
     end)

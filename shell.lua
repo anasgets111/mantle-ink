@@ -8,7 +8,8 @@
 -- inside a parent whose `effect.shader` thresholds it, darkens the rim, lifts the body and adds a
 -- halo and screen-fixed grain (shaders/ink.frag). Colour rides in the fills. Saving `settings.lua`
 -- with a new `edge` compiles a move (lib/moves.lua) into keyframes. The workspaces are beads in the
--- stroke whose drops drip out on demand (drops.lua), one per real workspace (ws.lua).
+-- stroke (drops.lua, ws.lua): those with windows, the active and urgent ones at rest, and a ⊕; the
+-- pointer unfolds them all, and a bead's drop holds its windows' apps.
 -- Reduced motion: only fades play (calm.lua wraps the node constructors, so it comes first).
 require("calm")
 local G, Mv = require("lib.geom"), require("lib.moves")
@@ -57,7 +58,8 @@ load_err = UD.apply(S) or load_err
 if S.edge ~= "top" and S.edge ~= "left" and S.edge ~= "bottom" then S.edge = "top" end
 if type(S.ink) ~= "string" or not S.ink:match("^#%x%x%x%x%x%x$") then S.ink = Pal.DAY.fill end
 if type(S.gaps) ~= "number" or S.gaps ~= S.gaps or S.gaps < 0 or S.gaps > 64 then S.gaps = 11 end
--- The pinned apps (desktop ids), for strip.lua: anything but a list of strings is no pins.
+-- The pinned apps (desktop ids): anything but a list of strings is no pins. Unused since the apps left
+-- the stroke (2026-12-01, model B); the settings window still edits the list.
 do
     local pins = {}
     if type(S.pinned) == "table" then
@@ -77,11 +79,10 @@ local FILL = Pal.role(pal, "fill")
 -- or 1920x1200 while none is known. Every surface goes on it (`output = Sc.output`).
 local W, H = Sc.W, Sc.H
 
--- The apps and the tray on the stroke (strip.lua): laid out now, since the dock grows with them.
--- The system marks (marks.lua: keyboard, privacy, updates, weather, capture) take room at the run's
--- free end.
+-- The marks on the stroke (marks.lua: the tray's drawer, keyboard, privacy, updates, weather,
+-- capture), laid out now (strip.lua), since the dock grows with them.
 Marks.model { weather = S.weather }
-Strip.model { pinned = S.pinned, W = W, H = H, marks = Marks.spec }
+Strip.model { W = W, H = H, marks = Marks.spec }
 
 -- The popup open now ("" for none): `cal`. One at a time; `mantle toggle pop cal` works.
 local pop = state("pop", "")
@@ -136,9 +137,9 @@ do
     timer(1, function() set_zones(current) end)
 end
 
--- The blobs, at rest where the edge puts them. The dock grows with the workspaces and with the apps
--- and tray, so the rest is a signal of both.
-local REST_SIG = computed({ WS.n, Strip.xr }, function(n, xr) return Mv.rest(I.edge, { W = W, H = H, n = n, xr = xr }) end)
+-- The blobs, at rest where the edge puts them. The dock grows with the beads (left, also while they
+-- unfold) and with the marks (right), so the rest is a signal of both.
+local REST_SIG = computed({ WS.cur_n, Strip.xr }, function(n, xr) return Mv.rest(I.edge, { W = W, H = H, n = n, xr = xr }) end)
 local EASED = { duration = 500, easing = "in_out_cubic" }
 
 -- The fill fades over Pal.FADE (1400 ms), for a palette turn and for a saved ink alike.
@@ -223,7 +224,7 @@ local OFF = beads_at:map(function() return false end)
 -- brought them out, so they take clicks.
 local drops_out, by_ptr = state("drops_out", false), state("drops_by_ptr", false)
 local out = computed({ live, drops_out }, function(l, o) return l and o end)
-local bead_layers, mark_layers, collar, ws_hits = {}, {}, nil, {}
+local bead_layers, mark_layers, collar, ws_hits, carry = {}, {}, nil, {}, nil
 do
     local here = I.edge ~= "none" and I.edge or "top"
     local o = { W = W, H = H, pal = pal, live = live, out = out, by_ptr = by_ptr, gap = S.gaps }
@@ -233,6 +234,8 @@ do
     local near
     ws_hits, near = D.hits(here, o)
     D.triggers(near, drops_out, by_ptr)
+    -- A window dragged from a drop: a drop of ink carrying its icon.
+    carry = D.drag_layers { fill = FILL, paper = Pal.role(pal, "paper") }
     -- The old edge's, folding, until the move ends.
     if playing() and MV.from ~= "none" and MV.from ~= here then
         local gone = { W = W, H = H, pal = pal, live = OFF, out = OFF, visible = tick:map(function() return playing() end) }
@@ -241,6 +244,7 @@ do
     end
 end
 for _, l in ipairs(bead_layers) do blobs[#blobs + 1] = l end
+blobs[#blobs + 1] = carry.ink
 
 -- Popups bloom from the stroke at rest; a move closes them first.
 local REST_EDGE = I.edge ~= "none" and I.edge or "top"
@@ -307,16 +311,21 @@ local function letters_fade(e)
     local shown = (I.edge == e)
     return shown, (shown and playing()) and math.floor(math.max(0, (MV.def.letters_in - elapsed) * 1000)) or 0
 end
--- The apps and the tray (strip.lua): their icons fade with the lettering; the tray's menu card blooms
--- from its item (pop "tray"), and the notification stack yields to it as to the other cards.
-local STRIP = Strip.build { edge = REST_EDGE, on_screen = I.edge, W = W, H = H, letters = letters_fade, fill = FILL, seen = I.seen,
-    from = (playing() and MV.from ~= "none") and MV.from or nil, from_visible = tick:map(function() return playing() end) }
-for _, node in ipairs(STRIP.menu.blobs) do blobs[#blobs + 1] = node end
-for _, node in ipairs(STRIP.more.blobs) do blobs[#blobs + 1] = node end
--- The system marks beside the run (marks.lua), and the capture card from the capture mark
--- (capture.lua; pop "capture").
+-- The system marks (marks.lua), the tray's drawer among them; `mantle call stroke` (strip.lua).
 local MARKS = Marks.build { edge = REST_EDGE, on_screen = I.edge, W = W, H = H, letters = letters_fade,
     from = (playing() and MV.from ~= "none") and MV.from or nil, from_visible = tick:map(function() return playing() end) }
+Strip.build { edge = REST_EDGE, W = W, H = H }
+-- The tray (tray.lua): the card listing its items blooms from the drawer (pop "trays"), an item's menu
+-- from the same mark (pop "tray"); the notification stack yields to both as to the other cards.
+local TRAY_AT = Marks.anchor(REST_EDGE, "tray", W, H)
+local TRAY = Tray.card { edge = REST_EDGE, W = W, H = H, fill = FILL, seen = I.seen, mark = TRAY_AT,
+    anchor = { x = AN.qs[1], y = AN.qs[2] } }
+local TRAY_MENU = Tray.menu { edge = REST_EDGE, W = W, H = H, fill = FILL, seen = I.seen, at = function()
+    local m = TRAY_AT:get()
+    if m then return m.x, m.y end
+end }
+for _, node in ipairs(TRAY.blobs) do blobs[#blobs + 1] = node end
+for _, node in ipairs(TRAY_MENU.blobs) do blobs[#blobs + 1] = node end
 local CAP = Capture.card { edge = REST_EDGE, W = W, H = H, fill = FILL, seen = I.seen,
     at = Marks.anchor(REST_EDGE, "capture", W, H), fallback = { x = AN.qs[1], y = AN.qs[2] } }
 for _, node in ipairs(CAP.blobs) do blobs[#blobs + 1] = node end
@@ -325,7 +334,7 @@ for _, node in ipairs(CAP.blobs) do blobs[#blobs + 1] = node end
 -- open its buttons also leave the Tab order (notes.lua), since the launcher's field holds the keyboard.
 local NOTES = NT.build { edge = REST_EDGE, on_screen = I.edge, W = W, H = H, pal = pal, fill = FILL, seen = I.seen,
     letters = letters_fade, popups = (function()
-        local r = { cal = CAL, launch = LN.card, tray = STRIP.menu.card, more = STRIP.more.card,
+        local r = { cal = CAL, launch = LN.card, tray = TRAY_MENU.card, trays = TRAY.card,
             power = SES.card, capture = CAP.card }
         for k, v in pairs(cards.rects) do r[k] = v end
         return r
@@ -337,13 +346,12 @@ for _, node in ipairs(NOTES.ink) do blobs[#blobs + 1] = node end
 -- hovers (and the status glyphs' pointer); never while a popup is open, the ink moves or a reply is
 -- typed.
 local TIP = Tips.build { edge = REST_EDGE, on_screen = I.edge, W = W, H = H, fill = FILL, paper = Pal.role(pal, "paper"),
-    block = computed({ pop, tick, NOTES.typing }, function(p, _, t) return p ~= "" or playing() or t == true end),
+    block = computed({ pop, tick, NOTES.typing, WS.drag }, function(p, _, t, d) return p ~= "" or playing() or t == true or d ~= false end),
     sources = (function()
         local s = Tips.stroke_sources { edge = REST_EDGE, W = W, H = H, status = STATUS, quiet = qs.quiet,
             hv = { clock = hover("hit-clock"), search = hover("hit-search"), glyphs = hover("hit-glyphs") },
             glyphs_ptr = pointer("hit-glyphs"), mark_hover = hover("notes-mark"),
             mark_at = function() return NT.mark_at(REST_EDGE, W, H) end }
-        for _, x in ipairs(STRIP.sources) do s[#s + 1] = x end
         for _, x in ipairs(MARKS.sources) do s[#s + 1] = x end
         return s
     end)() }
@@ -366,7 +374,7 @@ local paper_collar = rect {
     id = "collar",
     width = W, height = H, hittable = false,
     effect = { shader = { source = mantle.config_dir .. "/shaders/ink.frag", params = COLLAR_PARAMS } },
-    children = { rect { id = "collar-goo", width = W, height = H, effect = { blur = BLUR }, children = { collar, TIP.collar[1] } } },
+    children = { rect { id = "collar-goo", width = W, height = H, effect = { blur = BLUR }, children = { collar, TIP.collar[1], carry.collar } } },
 }
 
 -- Lettering, after the ink.
@@ -377,11 +385,11 @@ local fx = {
     glyphs_hover = hv.glyphs, glyphs_pressed = press:map(function(p) return p == "glyphs" end),
 }
 local letters = {}
--- On the bar the title starts after the beads.
+-- On the bar the title starts after the beads and the ⊕, and slides aside while they unfold.
 do
-    fx.title_x = WS.n:map(function(n) return G.after_beads("top", n, W, H) end)
-    -- It ends 40 px before the apps and tray (strip.lua), or the search glyph without them.
-    fx.title_w = computed({ WS.n, Strip.title_end }, function(n, te)
+    fx.title_x = WS.cur_n:map(function(n) return G.after_beads("top", n, W, H) end)
+    -- It ends 40 px before the marks (strip.lua), or the search glyph without them.
+    fx.title_w = computed({ WS.cur_n, Strip.title_end }, function(n, te)
         return math.max(0, math.min(900, te - G.after_beads("top", n, W, H)))
     end)
 end
@@ -406,9 +414,9 @@ letters[#letters + 1] = LN.letters
 for _, l in ipairs(cards.letters) do letters[#letters + 1] = l end
 for _, m in ipairs(NOTES.marks) do letters[#letters + 1] = m end
 letters[#letters + 1] = osd_letters
-for _, l in ipairs(STRIP.letters) do letters[#letters + 1] = l end
-letters[#letters + 1] = STRIP.menu.letters
-letters[#letters + 1] = STRIP.more.letters
+letters[#letters + 1] = TRAY.letters
+letters[#letters + 1] = TRAY_MENU.letters
+letters[#letters + 1] = carry.letters
 for _, l in ipairs(MARKS.letters) do letters[#letters + 1] = l end
 letters[#letters + 1] = CAP.letters
 for _, l in ipairs(TIP.letters) do letters[#letters + 1] = l end
@@ -448,27 +456,27 @@ for _, h in ipairs(NOTES.hits) do hits[#hits + 1] = h end
 hits[#hits + 1] = NOTES.face
 for _, h in ipairs(LN.hits) do hits[#hits + 1] = h end
 for _, h in ipairs(cards.hits) do hits[#hits + 1] = h end
-for _, h in ipairs(STRIP.hits) do hits[#hits + 1] = h end
-for _, h in ipairs(STRIP.menu.hits) do hits[#hits + 1] = h end
-for _, h in ipairs(STRIP.more.hits) do hits[#hits + 1] = h end
+for _, h in ipairs(TRAY.hits) do hits[#hits + 1] = h end
+for _, h in ipairs(TRAY_MENU.hits) do hits[#hits + 1] = h end
 for _, h in ipairs(SES.hits) do hits[#hits + 1] = h end
 for _, h in ipairs(MARKS.hits) do hits[#hits + 1] = h end
 for _, h in ipairs(CAP.hits) do hits[#hits + 1] = h end
 
 -- For tests and scripts (`mantle call world`): the settings this evaluation applied, the edge on
--- screen, the workspaces as the beads show them (key:slot:flags, p populated, u urgent, a active,
--- x leaving), whether the beads and drops are out, and why the settings or the config failed to
--- load, if they did.
+-- screen, the workspaces as the beads show them (key:label:slot:flags, p populated, u urgent, a
+-- active, r shown at rest, x leaving, then the window count), whether the beads and drops are out and
+-- unfolded, the open drop, and why the settings or the config failed to load, if they did.
 action("world", function()
     local r = mantle.rescue:get()
     local ws = {}
-    for _, e in ipairs(WS.shown:get() or {}) do
-        ws[#ws + 1] = string.format("%s:%d:%s%s%s%s", e.k, e.slot, e.pop and "p" or "-", e.urg and "u" or "-",
-            e.act and "a" or "-", e.phase == "out" and "x" or "")
+    for _, e in ipairs(WS.items:get() or {}) do
+        ws[#ws + 1] = string.format("%s:%s:%d:%s%s%s%s%s:w%d", e.k, e.label, e.slot, e.pop and "p" or "-", e.urg and "u" or "-",
+            e.act and "a" or "-", e.rest and "r" or "-", e.phase == "out" and "x" or "", #e.wins)
     end
     local a = mantle.appearance:get()
     return { edge = S.edge, ink = S.ink, gaps = S.gaps, on_screen = I.edge, moving = playing(), gen = I.gen,
-        n = WS.n:get(), active = WS.active:get(), ws = ws, beads = live:get(), drops = out:get(), by_ptr = by_ptr:get(),
+        n = WS.n:get(), n_all = WS.n_all:get(), active = WS.active:get(), ws = ws, beads = live:get(), drops = out:get(),
+        by_ptr = by_ptr:get(), unfolded = WS.unfold:get(), open = D.open:get(), dragging = WS.drag:get() ~= false,
         night = Pal.night:get(), reduced = Pal.reduced_motion:get(), turning = Pal.turning:get(),
         scheme = a and a.color_scheme or nil,
         zones = { top = Z.top:get(), left = Z.left:get(), bottom = Z.bottom:get(), right = Z.right:get() },
@@ -495,6 +503,7 @@ local stage = panel {
         if pop:get() == "launch" then return LN.key(k) end
         if pop:get() == "notes" then return NOTES.key(k) end
         if pop:get() == "tray" then return Tray.key(k) end
+        if pop:get() == "trays" then return false end
         if pop:get() == "power" then return SES.key(k) end
         if pop:get() == "capture" then return CAP.key(k) end
         return cards.key(pop:get(), k)

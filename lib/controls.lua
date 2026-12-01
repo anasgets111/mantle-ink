@@ -321,7 +321,8 @@ end
 -- before the name, such as an icon; `lead_w` px, default 34, are kept for them), detail_max (the
 -- detail's widest, default 140), keys (false: the rows take the pointer only, with no name, focus
 -- or keys, so a field elsewhere on the surface keeps Tab and the arrows), on_wheel (each row's
--- wheel handler, fn(rect, steps)), window (a C.window over a longer list: `items` is then its
+-- wheel handler, fn(rect, steps, row)), on_alt (fn(i, item, button): a right or middle click on a
+-- row), window (a C.window over a longer list: `items` is then its
 -- `items`, the wheel scrolls it, and Up or Down past the first or last row scrolls it a row),
 -- move_selects (false: Up and Down move only the focus, and Return, Space or a click picks; for a
 -- menu, where picking a row acts). Default box 360 wide, max * row_h tall. Up and Down on a focused row move the selection and the
@@ -468,12 +469,16 @@ function C.rows(o)
             on_hover = function(inside) if not inside and press:get() == i then press:set(0) end end,
             on_click = function(_, button)
                 press:set(0)
-                if button ~= "left" then return end
                 local t = items:get() or {}
+                if button ~= "left" then
+                    if o.on_alt and t[i] then o.on_alt(i, t[i], button) end
+                    return
+                end
                 if t[i] then o.on_select(i, t[i]) end
             end,
         }
-        n.on_wheel = o.on_wheel or (o.window and o.window.wheel) or nil
+        -- `on_wheel(rect, steps, row)`: the row under the wheel comes third.
+        n.on_wheel = o.on_wheel and function(r, steps) return o.on_wheel(r, steps, i) end or (o.window and o.window.wheel) or nil
         if keys then
             n.focus_visible, n.focus_ring, n.focus_target = focus[i], false, targets[i]
             n.accessible_name = item:map(function(it) return it and it.text or "" end)

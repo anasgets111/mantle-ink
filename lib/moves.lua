@@ -11,8 +11,9 @@
 -- tail the climbing drop's tapered tail (a stroked path). The workspace beads are not blobs of the
 -- move: their count changes at any time, so the shell folds them into the stroke as a move starts
 -- and blooms them out of the new stroke at the move's `drip` (seconds), from keyed lists.
--- `ctx.n` (the workspace count when the move starts) and `ctx.xr` (the apps and tray then, px:
--- geom.lua's strip) size the dock, which grows left with the beads and right with the apps.
+-- `ctx.n` (the folded run's slots when the move starts: the rest beads and the ⊕) and `ctx.xr` (the
+-- marks then, px: geom.lua's strip) size the dock, which grows left with the beads and right with
+-- the marks.
 local G = require("lib.geom")
 local M = {}
 

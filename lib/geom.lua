@@ -24,8 +24,9 @@ M.SWELLS = { 2, 3, 4 }
 M.BEAD = { x0 = 92, dock_x0 = 50, step = 44, along = 30, act_along = 42, proud = 7, act_proud = 11 }
 M.DRIP = { hang = 55.5, dock_hang = 63, r = 12, act = 1.34, neck = 10, act_neck = 12, sag = 4 }
 
--- The dock grows to the left by one pitch for every workspace past the first, so its beads sit
--- before the search glyph and everything it held before stays where it was.
+-- The dock grows to the left by one pitch for every slot of the run past the first (the run: the
+-- beads shown and the ⊕), so its beads sit before the search glyph and everything it held before
+-- stays where it was.
 function M.dock_ext(n) return M.BEAD.step * math.max(0, (n or 1) - 1) end
 
 -- How many beads `edge` can show on a W x H screen: along the bar and the rail to the screen's far
@@ -39,8 +40,9 @@ function M.slots(edge, W, H)
     return math.floor((W / 2 - M.DOCK_W / 2 + b.dock_x0 + b.step / 2) / b.step) + 1
 end
 
--- The stroke on `edge`. `n` (the workspace count) and `xr` (the apps and tray, px: M.strip's `xr`)
--- only matter for the dock, which grows left with the beads and right with the apps and tray;
+-- The stroke on `edge`. `n` (the beads' run in slots, the ⊕ included: folded at rest, every
+-- workspace while they unfold) and `xr` (the marks, px: M.strip's `xr`) only matter for the dock,
+-- which grows left with the beads and right with the marks;
 -- without them the dock is its 600 px base, which the lettering, the popups and the hit areas are
 -- placed on.
 function M.stroke(edge, W, H, n, xr)
@@ -66,7 +68,8 @@ function M.press(b, k)
     return { cx = b.x + b.w / 2, cy = b.y + th / 2 + f * (b.h - th), rx = across, ry = along }
 end
 
--- Bead `slot` (0-based) of `n` on `edge`: its centre on the stroke's centre line.
+-- Bead `slot` (0-based) of a run of `n` slots on `edge` (the ⊕ is slot n - 1): its centre on the
+-- stroke's centre line.
 function M.bead(edge, slot, n, W, H)
     if edge == "top" then return M.BEAD.x0 + slot * M.BEAD.step, M.MID end
     if edge == "left" then return M.MID, M.BEAD.x0 + slot * M.BEAD.step end
@@ -87,7 +90,8 @@ function M.box(edge, along, across)
     return along, across
 end
 
--- Where the lettering after the beads may start: the bar's title, the end of the hover band.
+-- Where the lettering after the run of `n` slots (the beads and the ⊕) may start: the bar's title,
+-- the end of the hover band.
 function M.after_beads(edge, n, W, H)
     local x, y = M.bead(edge, math.max(n, 1) - 1, math.max(n, 1), W, H)
     return (edge == "left") and (y + 36) or (x + 36)
@@ -206,20 +210,20 @@ function M.note_anchor(edge, n, W, H)
 end
 
 -- ---------------------------------------------------------------------------------------------
--- The apps and the tray on the stroke (shell/strip.lua): one run of icons, the apps first and the
--- tray after them along the stroke, a GAP between the two groups.
+-- The system marks on the stroke (shell/marks.lua: the tray's drawer, the capture mark, the layout,
+-- the weather, updates, Caps Lock and the privacy marks), one run along the stroke from a held end
+-- (2026-12-01: the apps left the stroke and the tray is one mark, so the run holds marks only):
 --   bar   right-aligned against the search glyph, growing left into the title's room; never past
---         the notification's neck (NECK px clear of its anchor) or 40 px after the beads
+--         the notification's neck (NECK px clear of its anchor) or 40 px after the beads and the ⊕
 --   rail  bottom-aligned above the search glyph, growing up; never past the notification's neck,
 --         which follows the beads (M.note_anchor)
 --   dock  from just past the history mark, growing right: the dock's own length grows with it
 --         (`xr`), up to 24 px short of the screen's edge
--- Where the run has less room than it needs, both pitches close up to MIN; past that the run's last
--- items (the tray's, then the apps') are left out (`hidden`) and a "more" mark takes the last slot.
-M.STRIP = { app = 40, tray = 34, gap = 14, min = 30, icon = 24, dock_app = 44, dock_tray = 36, neck = 34 }
+M.STRIP = { gap = 14, icon = 24, neck = 34, mgap = 4 }
 
--- The run's room on `edge` with `n` workspaces, along the stroke: from `a` to `b` (frame px), and
--- which end it is held to ("b": it grows towards `a`; "a": towards `b`).
+-- The run's room on `edge` with `n` slots of beads (the folded run, the ⊕ included), along the
+-- stroke: from `a` to `b` (frame px), and which end it is held to ("b": it grows towards `a`; "a":
+-- towards `b`).
 function M.strip_room(edge, n, W, H)
     local L = M.letters(edge, W, H)
     local nx, ny = M.note_anchor(edge, n, W, H)
@@ -234,61 +238,17 @@ function M.strip_room(edge, n, W, H)
     return { a = a, b = W - 24 - M.DOCK_TH / 2, hold = "a" }
 end
 
--- Lays out `na` apps and `nt` tray items on `edge`: their centres along the stroke (`app[i]`,
--- `tray[i]`, frame px, nil when left out), the pitches, the run's extent (`a0` to `a1`), how many
--- were left out and the "more" mark's centre (`more`, pitch `pm`), and on the dock how far it grows
--- to the right (`xr`).
---
--- `mk` (optional) lists the system marks (shell/marks.lua) in the order they lie outwards from the
--- run: { k, len (px along the stroke), prio, must }. They sit at the run's free end (left of it on
--- the bar, above it on the rail, right of it on the dock), so a mark coming or going moves only the
--- title, the empty rail or the dock's end, never an icon under the pointer (on a rail short of room
--- the run's pitch closes up instead). `must` marks (privacy,
--- recording, Caps Lock) always show, before the run, even past the room. The others, by `prio`,
--- highest first, take only what the run leaves at its closest pitch (every app and tray item at
--- S.min): apps have their "more" card, a mark left out has none and is simply not shown.
--- `mark[k]` is each kept mark's centre; `lo`, `hi` are the extent of everything placed.
-M.STRIP.mgap = 4 -- between two marks
--- When the marks that always show (privacy, Caps Lock, the recording) can't all fit beside the
--- run's "more" mark (a rail with many workspaces), one of these, AN OWNER PICK STILL OPEN
--- (shell/NOTES.md, "Rail crowding"; grabs in build/edges/5-rail/):
---   "squeeze"  they close up, each drawn smaller, down to `mmin` of their size; past that the
---              outermost go into the "more" card
---   "more"     the outermost go into the "more" card at once, at their own size
--- Either way nothing passes the notification's neck or the beads, and a mark left out is a row in
--- the "more" card (`mark_out`), never lost. Set to "squeeze" until the owner picks: it keeps the
--- rule these marks were given (they always show) for as long as the room allows.
-M.STRIP.must_over = "squeeze"
-M.STRIP.mmin = 0.6
-function M.strip(edge, n, W, H, na, nt, mk)
+-- Lays out the marks `mk` on `edge`, in the order they lie outwards from the held end: { k, len (px
+-- along the stroke), prio, must }. The `must` marks (the tray's drawer, privacy, Caps Lock, a
+-- recording) come first, at their own size, as far as the room goes; then the others by `prio`,
+-- highest first, in what is left. A mark that doesn't fit is left out (`mark_out`, for `mantle call
+-- stroke`): on a rail crowded by beads, Caps Lock or a privacy mark can be lost (the old "+N" card
+-- and its squeeze went with the apps). `mark[k]` is each kept mark's centre; `lo`, `hi` the extent
+-- of everything placed; `xr` how far the dock grows to the right.
+function M.strip(edge, n, W, H, mk)
     local S = M.STRIP
     local r = M.strip_room(edge, n, W, H)
-    local PA, PT = S.app, S.tray
-    if edge == "bottom" then PA, PT = S.dock_app, S.dock_tray end
     local full = math.max(0, r.b - r.a)
-    local function total(a, t, ka, kt) return a * ka + t * kt + ((a > 0 and t > 0) and S.gap or 0) end
-
-    -- The run in `room`, with `extra` marks also needing the "more" mark.
-    local function lay_run(room, extra)
-        local pa, pt, sa, st, pm = PA, PT, na, nt, 0
-        if total(sa, st, pa, pt) + (extra > 0 and S.min or 0) > room then
-            -- Both pitches close up by one factor, neither closer than S.min.
-            local k = room / math.max(1, total(sa, st, pa, pt))
-            pa, pt = math.max(S.min, pa * k), math.max(S.min, pt * k)
-            -- One floor reached: both close up to it before anything is left out.
-            if total(sa, st, pa, pt) > room then pa, pt = S.min, S.min end
-            -- What still doesn't fit leaves from the run's end (the last tray items, then the last
-            -- apps) for the "more" mark, which takes the last slot and opens a card listing them.
-            pm = S.min
-            local function need(a, t) return total(a, t, pa, pt) + ((a < na or t < nt or extra > 0) and pm or 0) end
-            while st > 0 and need(sa, st) > room do st = st - 1 end
-            while sa > 0 and need(sa, st) > room do sa = sa - 1 end
-            if sa == na and st == nt and extra == 0 then pm = 0 end
-        end
-        return { pa = pa, pt = pt, sa = sa, st = st, pm = pm, len = total(sa, st, pa, pt) + pm }
-    end
-
-    -- The marks: the ones that always show, and the others by `prio`, highest first.
     mk = mk or {}
     local musts, order = {}, {}
     for i, m in ipairs(mk) do
@@ -298,77 +258,31 @@ function M.strip(edge, n, W, H, na, nt, mk)
         if (x.m.prio or 0) ~= (y.m.prio or 0) then return (x.m.prio or 0) > (y.m.prio or 0) end
         return x.i < y.i
     end)
-    local ms, out, gone = 1, {}, {}
-    local keep, mtot, R
-    local function plan()
-        keep, mtot = {}, 0
-        local function add_len(len) return mtot + len + (mtot > 0 and S.mgap or 0) end
-        for _, m in ipairs(musts) do if not gone[m.k] then keep[m.k] = true; mtot = add_len(m.len * ms) end end
-        -- The others take only what the run leaves at its closest pitch, and none while the ones that
-        -- always show are squeezed or left out.
-        if ms == 1 and #out == 0 then
-            local reserve = (na + nt > 0) and ((na + nt) * S.min + ((na > 0 and nt > 0) and S.gap or 0) + S.gap) or 0
-            for _, x in ipairs(order) do
-                if add_len(x.m.len) <= full - reserve then keep[x.m.k] = true; mtot = add_len(x.m.len) end
-            end
-        end
-        local wants_run = na + nt + #out > 0
-        R = lay_run(math.max(0, full - mtot - ((mtot > 0 and wants_run) and S.gap or 0)), #out)
-        return mtot + ((mtot > 0 and R.len > 0) and S.gap or 0) + R.len <= full + 0.01
+    -- Strictly in that order: once one is left out, so is everything after it (a short mark never
+    -- takes the place a must mark couldn't).
+    local keep, out, tot, full_up = {}, {}, 0, false
+    local function try(m)
+        local t = tot + m.len + (tot > 0 and S.mgap or 0)
+        if not full_up and t <= full + 0.01 then keep[m.k] = true; tot = t else full_up = true; out[#out + 1] = m.k end
     end
-    local fits = plan()
-    local squeeze = S.must_over == "squeeze"
-    -- Squeezed: the largest scale (down to mmin) at which the ones still shown fit beside "more".
-    local function squeeze_to()
-        local sum, cnt = 0, 0
-        for _, m in ipairs(musts) do if not gone[m.k] then sum, cnt = sum + m.len, cnt + 1 end end
-        if cnt == 0 then ms = 1; return end
-        local run = (na + nt + #out > 0) and (S.gap + S.min) or 0
-        ms = math.max(S.mmin, math.min(1, (full - run - S.mgap * (cnt - 1)) / sum))
-    end
-    if not fits and #musts > 0 and squeeze then squeeze_to(); fits = plan() end
-    -- Then the outermost go into the "more" card, one by one.
-    while not fits and #out < #musts do
-        local m = musts[#musts - #out]
-        out[#out + 1] = m.k
-        gone[m.k] = true
-        if squeeze then squeeze_to() end
-        fits = plan()
-    end
-    local nothing = not fits -- not even the "more" mark fits: nothing shows at all
-    if nothing then keep, mtot, R = {}, 0, { pa = PA, pt = PT, sa = 0, st = 0, pm = 0, len = 0 } end
-    local room = math.max(0, full - mtot - ((mtot > 0 and R.len > 0) and S.gap or 0))
-
-    local sa, st, pa, pt, pm, len = R.sa, R.st, R.pa, R.pt, R.pm, R.len
-    local a0 = r.hold == "b" and (r.b - len) or r.a
-    local o = { app = {}, tray = {}, pa = pa, pt = pt, pm = pm, a0 = a0, a1 = a0 + len, len = len,
-        hidden = (na - sa) + (nt - st), hidden_apps = na - sa, hidden_tray = nt - st, shown_apps = sa, shown_tray = st, room = room,
-        mark = {}, mlen = mtot, mscale = ms, mark_out = out }
-    if nothing then
-        o.mark_out = {}
-        for _, m in ipairs(musts) do o.mark_out[#o.mark_out + 1] = m.k end
-    end
-    local c = a0
-    for i = 1, sa do o.app[i] = c + pa / 2; c = c + pa end
-    if sa > 0 and st > 0 then c = c + S.gap end
-    for i = 1, st do o.tray[i] = c + pt / 2; c = c + pt end
-    if pm > 0 then o.more = c + pm / 2 end
-
-    -- The marks, outwards from the run's free end.
+    for _, m in ipairs(musts) do try(m) end
+    for _, x in ipairs(order) do try(x.m) end
+    local o = { mark = {}, mlen = tot, room = full, mark_out = out, a0 = r.b, a1 = r.b }
+    if r.hold == "a" then o.a0, o.a1 = r.a, r.a end
     o.lo, o.hi = o.a0, o.a1
-    if mtot > 0 then
+    if tot > 0 then
         local sign = r.hold == "b" and -1 or 1
-        local cur = (r.hold == "b" and o.a0 or o.a1) + sign * ((len > 0) and S.gap or 0)
+        local cur = r.hold == "b" and r.b or r.a
         for _, m in ipairs(mk) do
             if keep[m.k] then
-                o.mark[m.k] = cur + sign * m.len * ms / 2
-                cur = cur + sign * (m.len * ms + S.mgap)
+                o.mark[m.k] = cur + sign * m.len / 2
+                cur = cur + sign * (m.len + S.mgap)
             end
         end
         cur = cur - sign * S.mgap
         if r.hold == "b" then o.lo = cur else o.hi = cur end
     end
-    o.any = (len > 0 or mtot > 0)
+    o.any = tot > 0
 
     -- The dock's right end: its cap (half its thickness) past what it holds, when that is past the base.
     o.xr = 0
@@ -387,7 +301,7 @@ function M.along(edge, c, n, W, H)
     return c, b.y + b.h / 2
 end
 
--- A strip item's hit area: its pitch along the stroke, the stroke's thickness across.
+-- A mark's hit area: its length along the stroke, the stroke's thickness across.
 function M.strip_hit(edge, c, pitch, W, H)
     local x, y = M.along(edge, c, nil, W, H)
     local _, _, th = M.inward(edge)
@@ -395,8 +309,7 @@ function M.strip_hit(edge, c, pitch, W, H)
     return { x = x - w / 2, y = y - h / 2, w = w, h = h }
 end
 
--- Where the bar's title must end with the run and the marks laid out as `s` (M.strip): 40 px before
--- them.
+-- Where the bar's title must end with the marks laid out as `s` (M.strip): 40 px before them.
 function M.title_end(s, W, H)
     local L = M.letters("top", W, H)
     if s and s.any then return s.lo - 40 end
@@ -404,15 +317,51 @@ function M.title_end(s, W, H)
 end
 
 -- ---------------------------------------------------------------------------------------------
+-- A workspace's drop opened by the pointer (shell/drops.lua): a pill holding its windows' app icons,
+-- PILL.cols to a row and at most PILL.rows rows (past that the last cell is "+N"), hanging where
+-- the small drop hangs (its near side at the drop's), on a neck from the bead.
+M.PILL = { pitch = 36, icon = 24, pad = 4, cols = 6, rows = 3, neck = 12 }
+
+-- Bead `slot` of `n`'s pill for `count` windows: its centre (x, y) and size (w, h) in frame px,
+-- `cols`, `rows`, `cells` (how many cells show), and `cell(i)` -> the i-th cell's centre (1-based).
+function M.pill(edge, slot, n, count, W, H)
+    local P = M.PILL
+    local cells = math.min(count, P.cols * P.rows)
+    local cols = math.max(1, math.min(cells, P.cols))
+    local rows = math.max(1, math.ceil(cells / P.cols))
+    local along, across = cols * P.pitch + 2 * P.pad, rows * P.pitch + 2 * P.pad
+    local bx, by = M.bead(edge, slot, n, W, H)
+    local ix, iy = M.inward(edge)
+    local d = M.DRIP
+    local near = ((edge == "bottom") and d.dock_hang or d.hang) - d.r
+    local off = near + across / 2
+    local w, h = M.box(edge, along, across)
+    local x, y = bx + ix * off, by + iy * off
+    -- Kept on screen along the stroke.
+    if edge == "left" then y = math.max(10 + h / 2, math.min(H - 10 - h / 2, y))
+    else x = math.max(10 + w / 2, math.min(W - 10 - w / 2, x)) end
+    local o = { x = x, y = y, w = w, h = h, cols = cols, rows = rows, cells = cells, bx = bx, by = by, near = near }
+    function o.cell(i)
+        local col, row = (i - 1) % cols, (i - 1) // cols
+        local a = (col - (cols - 1) / 2) * P.pitch
+        local c = (row - (rows - 1) / 2) * P.pitch
+        if edge == "left" then return x + c, y + a end
+        return x + a, y + iy * c
+    end
+    return o
+end
+
+-- ---------------------------------------------------------------------------------------------
 -- Tooltips (shell/tips.lua): a small drop hanging off the stroke on a neck, a pill `w` x `h` with
 -- the name in it. It hangs towards the windows from the item at (x, y) on the stroke's centre line:
--- SHALLOW px past the stroke's side, or, for a bead (`deep`), past where its dripped drop hangs.
+-- SHALLOW px past the stroke's side, or, for a bead (`deep`), past where its dripped drop hangs, or
+-- `reach` px from the centre line when given (a drop's icon: past its pill).
 -- Returns the pill's centre relative to (x, y) (kept on screen along the stroke) and the neck's
 -- length from the centre line.
 M.TIP = { h = 34, shallow = 14, deep = 92, margin = 10 }
-function M.tip(edge, x, y, w, h, deep, W, H)
+function M.tip(edge, x, y, w, h, deep, W, H, reach)
     local _, iy, th = M.inward(edge)
-    local reach = deep and M.TIP.deep or (th / 2 + M.TIP.shallow)
+    reach = reach or (deep and M.TIP.deep or (th / 2 + M.TIP.shallow))
     local m = M.TIP.margin
     if edge == "left" then
         local ox = reach + w / 2
@@ -457,13 +406,6 @@ function M.drop(edge, slot, n, act, W, H)
     local d = M.DRIP
     local off = ((edge == "bottom") and d.dock_hang or d.hang) + (act and d.sag or 0)
     return x + ix * off, y + iy * off, act and d.r * d.act or d.r, act and d.act_neck or d.neck
-end
-
--- The dripped drop's hit square: its circle's box, 6 % smaller so the corners reach less far.
-function M.drop_hit(edge, slot, n, act, W, H)
-    local x, y, r = M.drop(edge, slot, n, act, W, H)
-    local a = 2 * r * 0.94
-    return { x = x - a / 2, y = y - a / 2, w = a, h = a }
 end
 
 -- The hover band that brings the drops out: the beads, the stroke's margin to the screen edge,

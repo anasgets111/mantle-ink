@@ -1,6 +1,7 @@
--- The tray (SCOPE.md: "icons turned into one ink; their menus as ink popups"): status-notifier items
--- from `mantle.tray`, what a click or the wheel does to them, and the menu card. strip.lua draws the
--- icons with the apps.
+-- The tray (SCOPE.md, 2026-12-01: "one mark on the stroke opening a card of the items, their menus as
+-- ink popups"): status-notifier items from `mantle.tray`, what a click or the wheel does to them, the
+-- card listing them (pop "trays", from the drawer mark marks.lua draws) and the menu card (pop
+-- "tray").
 --
 -- Entry: { k ("tray:" .. the item's id), id, name, tip, icon (theme name or path; the attention
 -- artwork while the item needs attention), attention, menu (has a DBusMenu), is_menu }.
@@ -13,7 +14,11 @@
 -- the screen point. `menu_will_show` only tells the app its menu is opening, so it can fill it, and
 -- goes direct.
 --
--- The menu card blooms from the item like the other cards (popups.lua's bloom, pop "tray"): a title
+-- The list card (pop "trays") blooms from the drawer mark: a row per item, its one-ink icon, its name
+-- and a › when it has a menu. A left click on a row does what a left click on its icon did; a right
+-- click or the › opens its menu; the wheel on a row scrolls that item.
+--
+-- The menu card blooms from the drawer mark like the other cards (popups.lua's bloom, pop "tray"): a title
 -- (the item's name, or the submenu's), the entries as the controls' list rows with a check, a dot or
 -- a › at the right, greyed out when disabled. A submenu opens in the same card, which blooms again
 -- at its new size; ‹, BackSpace or Left go back up. Separators are left out. At most ROWS entries.
@@ -183,7 +188,7 @@ function M.menu(ctx)
         local extra = #l.rows > M.ROWS and RANGE_H or 0
         return G.card(ctx.edge, math.floor(x + 0.5), math.floor(y + 0.5), M.W, M.TOP + n * M.RH + 16 + extra, ctx.W, ctx.H, 0.6)
     end)
-    M.card = card
+    M.menu_card = card
     local blobs = P.bloom("tray", card, open, ctx.fill, ctx.seen)
     local w = M.W
     local faces, hits, add = K.collector()
@@ -214,6 +219,96 @@ function M.menu(ctx)
     return { blobs = blobs, letters = letters, hits = { hit }, card = card, open = open }
 end
 
+-- ---------------------------------------------------------------------------------------------
+-- The list card
+
+M.LIST_W, M.LIST_RH = 360, 44
+-- ctx: { edge, W, H, fill, seen, anchor ({ x, y } while the stroke has no mark), mark (signal of the
+-- drawer mark's { x, y } or false) }
+function M.card(ctx)
+    local Ic = require("lib.icons")
+    local Pal = require("lib.palette")
+    local open = pop:map(function(p) return p == "trays" end)
+    local mark = ctx.mark
+    local win = C.window { id = "tray-list", items = M.items:map(function(t)
+        local r = {}
+        for _, e in ipairs(t) do
+            r[#r + 1] = { text = K.short(e.name ~= "" and e.name or e.tip, 26), detail = e.attention and "asks" or "", item = e,
+                more = e.menu }
+        end
+        return r
+    end), rows = M.ROWS }
+    -- No items left: close.
+    M.items:on_change(function(t) if #t == 0 and pop:get() == "trays" then pop:set("") end end)
+    local n_rows = win.items:map(function(r) return math.max(1, #r) end)
+    local hgt = computed({ n_rows, win.range }, function(n, rg) return M.TOP + n * M.LIST_RH + 16 + (rg ~= "" and RANGE_H or 0) end)
+    local c = computed({ mark, hgt }, function(m, h)
+        local ax, ay = ctx.anchor.x, ctx.anchor.y
+        if m then ax, ay = m.x, m.y end
+        return G.card(ctx.edge, math.floor(ax + 0.5), math.floor(ay + 0.5), M.LIST_W, h, ctx.W, ctx.H, 0.6)
+    end)
+    M.list_card = c
+    local blobs = P.bloom("trays", c, open, ctx.fill, ctx.seen)
+    local faces, hits, add = K.collector()
+    local w = M.LIST_W
+    faces[#faces + 1] = K.title("Tray", 30, 40, 24, { width = w - 60 })
+    local function point() local m = mark:get(); if m then return m.x, m.y end; return ctx.anchor.x, ctx.anchor.y end
+    local function menu_of(e)
+        if e.menu then return open_menu(e) end
+        local x, y = point()
+        pop:set("")
+        M.click(e, "right", x, y)
+    end
+    add(C.rows { id = "tray-list", pal = K.pal, items = win.items, window = win, selected = 0, move_selects = false,
+        max = M.ROWS, row_h = M.LIST_RH, size = 19, box = { x = 4, y = M.TOP - 6, w = w - 30, h = M.ROWS * M.LIST_RH },
+        visible = open, leading = function(_, item)
+            -- The icon, as a keyed item, so a row showing another item builds its icon anew.
+            local one = item:map(function(it)
+                if not (it and it.item.icon) then return {} end
+                return { { k = (it.item.attention and "!" or "") .. it.item.k .. "|" .. tostring(it.item.icon), e = it.item } }
+            end)
+            return { list { items = one, key = function(x) return x.k end, each = function(x)
+                return rect { width = 22, height = 22, translate = { x = 4, y = M.LIST_RH / 2 - 11 }, hittable = false,
+                    children = { Ic.ink(x.e.icon, 22, x.e.attention and "verm" or "pen") } }
+            end } }
+        end,
+        trailing = function(_, item, _, rw, rh)
+            local Lt = require("letters")
+            local col = Pal.role(K.pal, "pen")
+            return { rect { width = 30, height = rh, translate = { x = rw - 38, y = 0 }, hittable = false,
+                opacity = item:map(function(it) return (it and it.more) and 0.8 or 0 end),
+                children = { text { content = "›", font = Lt.SERIF, font_size = 26, foreground = col, width = 30,
+                    text_align = "center", align_v = "center", translate = { x = 0, y = 26 * Lt.OPTICAL } } } } }
+        end,
+        on_select = function(_, r)
+            local x, y = point()
+            if r.item.is_menu then return menu_of(r.item) end
+            pop:set("")
+            M.click(r.item, "left", x, y)
+        end,
+        on_alt = function(_, r, button)
+            local x, y = point()
+            if button == "right" then return menu_of(r.item) end
+            if button == "middle" then M.click(r.item, "middle", x, y) end
+        end,
+        on_wheel = function(_, steps, i)
+            local r = (win.items:get() or {})[i]
+            if r then M.wheel(r.item, steps) end
+        end })
+    -- The ›: its own hit area on each row that has a menu, over the row's.
+    for i = 1, M.ROWS do
+        local it = win.items:map(function(t) return t[i] or false end)
+        hits[#hits + 1] = rect { width = 40, height = M.LIST_RH, translate = { x = 4 + w - 30 - 44, y = M.TOP - 6 + (i - 1) * M.LIST_RH },
+            visible = computed({ open, it }, function(o, x) return o and x ~= false and x.more == true end),
+            on_click = function() local x = it:get(); if x then menu_of(x.item) end end }
+    end
+    faces[#faces + 1] = K.text(win.range, w - 30, M.TOP - 6 + M.ROWS * M.LIST_RH + 14, 15,
+        { italic = true, align = "end", width = 140, opacity = 0.55 })
+    M.list_win = win
+    return { blobs = blobs, card = c, open = open, letters = K.letters_at("trays", c, open, faces),
+        hits = { K.hits_at(c, open, w, 1, hits) } }
+end
+
 -- Keys while the menu is open: BackSpace or Left go up a level; with no row focused (Tab focuses
 -- one, whose own Up and Down then move the focus and scroll), Up and Down scroll a row, Page Up and
 -- Page Down a page.
@@ -230,9 +325,13 @@ end
 -- For `mantle call stroke`.
 function M.report()
     local l = level:get()
-    local c = M.card and M.card:get()
-    return { open = pop:get() == "tray", item = menu:get().id, depth = l.depth, rows = #l.rows, title = l.title,
-        card = c and { x = c.x, y = c.y, w = c.w, h = c.h } or false }
+    local c = M.menu_card and M.menu_card:get()
+    local lc = M.list_card and M.list_card:get()
+    local names = {}
+    for _, e in ipairs(M.items:get() or {}) do names[#names + 1] = (e.attention and "!" or "") .. (e.name ~= "" and e.name or e.id) end
+    return { items = names, list = pop:get() == "trays", list_card = lc and { x = lc.x, y = lc.y, w = lc.w, h = lc.h } or false,
+        menu = { open = pop:get() == "tray", item = menu:get().id, depth = l.depth, rows = #l.rows, title = l.title,
+            card = c and { x = c.x, y = c.y, w = c.w, h = c.h } or false } }
 end
 
 return M
