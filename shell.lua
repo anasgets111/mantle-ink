@@ -35,6 +35,18 @@ if ok and type(apply) == "function" then
     local ran, err = pcall(apply, S)
     if not ran then load_err = tostring(err) end
 end
+-- Then the owner's own settings, kept out of the repo: `shell/user` is a symlink (gitignored) to
+-- `~/.config/ink`, so `user/settings.lua` there is required, watched and reloaded like any module,
+-- and personal values (the wallpaper's path) never reach a commit. Absent, nothing happens.
+do
+    local uok, uapply = pcall(require, "user.settings")
+    if uok and type(uapply) == "function" then
+        local ran, err = pcall(uapply, S)
+        if not ran then load_err = tostring(err) end
+    elseif not uok and not tostring(uapply):find("module 'user.settings' not found", 1, true) then
+        load_err = tostring(uapply)
+    end
+end
 if S.edge ~= "top" and S.edge ~= "left" and S.edge ~= "bottom" then S.edge = "top" end
 if type(S.ink) ~= "string" or not S.ink:match("^#%x%x%x%x%x%x$") then S.ink = Pal.DAY.fill end
 if type(S.gaps) ~= "number" or S.gaps ~= S.gaps or S.gaps < 0 or S.gaps > 64 then S.gaps = 11 end
