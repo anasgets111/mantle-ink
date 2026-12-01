@@ -11,7 +11,8 @@
 -- tail the climbing drop's tapered tail (a stroked path). The workspace beads are not blobs of the
 -- move: their count changes at any time, so the shell folds them into the stroke as a move starts
 -- and blooms them out of the new stroke at the move's `drip` (seconds), from keyed lists.
--- `ctx.n` (the workspace count when the move starts) sizes the dock, which grows with the beads.
+-- `ctx.n` (the workspace count when the move starts) and `ctx.xr` (the apps and tray then, px:
+-- geom.lua's strip) size the dock, which grows left with the beads and right with the apps.
 local G = require("lib.geom")
 local M = {}
 
@@ -55,7 +56,7 @@ function M.rest(edge, ctx)
     if edge == "none" then
         o.H, o.V = dot(W / 2, -60), dot(tlx, tly)
     else
-        local s = G.stroke(edge, W, H, ctx.n)
+        local s = G.stroke(edge, W, H, ctx.n, ctx.xr)
         if edge == "left" then
             o.V = s
             o.H = dot(tlx, tly)
@@ -84,7 +85,7 @@ local function turn_tl(from, to)
         frame = function(t, ctx)
             local W, H = ctx.W, ctx.H
             local C = corner("tl", H)
-            local A, B = G.stroke(from, W, H, ctx.n), G.stroke(to, W, H, ctx.n)
+            local A, B = G.stroke(from, W, H, ctx.n, ctx.xr), G.stroke(to, W, H, ctx.n, ctx.xr)
             local old = mix(A, C, io(seg(t, D1[1], D1[2])))
             local new = mix(C, B, io(seg(t, D2[1], D2[2])))
             local o = {}
@@ -122,7 +123,7 @@ local function turn_bl(from, to)
         frame = function(t, ctx)
             local W, H = ctx.W, ctx.H
             local C = corner("bl", H)
-            local R, D = G.stroke("left", W, H), G.stroke("bottom", W, H, ctx.n)
+            local R, D = G.stroke("left", W, H), G.stroke("bottom", W, H, ctx.n, ctx.xr)
             local o = {}
             local rail, run
             if from == "left" then
@@ -164,7 +165,7 @@ local function gather(from, to)
     local G1, TR, SP, DRIP = { 0.1, 0.6 }, { 0.6, 1.15 }, { 1.15, 1.8 }, 1.85
     local function stroke_at(t, ctx)
         local W, H = ctx.W, ctx.H
-        local A, B = G.stroke(from, W, H, ctx.n), G.stroke(to, W, H, ctx.n)
+        local A, B = G.stroke(from, W, H, ctx.n, ctx.xr), G.stroke(to, W, H, ctx.n, ctx.xr)
         local ax, ay = centre(A)
         local bx, by = centre(B)
         local da, db = (from == "bottom") and 60 or 53, (to == "bottom") and 60 or 53
@@ -208,7 +209,7 @@ local function intro(to)
         zones = { { 0.6, to } },
         frame = function(t, ctx)
             local W, H = ctx.W, ctx.H
-            local B = G.stroke(to, W, H, ctx.n)
+            local B = G.stroke(to, W, H, ctx.n, ctx.xr)
             local bx, by = centre(B)
             local o = {}
             if t < FALL[2] then

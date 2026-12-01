@@ -23,6 +23,9 @@ local Cards = require("cards.settings")
 local NT = require("notes")
 local OSD = require("osd")
 local Launcher = require("launcher")
+local Strip = require("strip")
+local Tray = require("tray")
+local Tips = require("tips")
 local BLUR = 8
 
 -- ponytail: one global for what must outlive an in-place reload: the edge on screen and the move
@@ -54,6 +57,14 @@ end
 if S.edge ~= "top" and S.edge ~= "left" and S.edge ~= "bottom" then S.edge = "top" end
 if type(S.ink) ~= "string" or not S.ink:match("^#%x%x%x%x%x%x$") then S.ink = Pal.DAY.fill end
 if type(S.gaps) ~= "number" or S.gaps ~= S.gaps or S.gaps < 0 or S.gaps > 64 then S.gaps = 11 end
+-- The pinned apps (desktop ids), for strip.lua: anything but a list of strings is no pins.
+do
+    local pins = {}
+    if type(S.pinned) == "table" then
+        for _, v in ipairs(S.pinned) do if type(v) == "string" and v ~= "" then pins[#pins + 1] = v end end
+    end
+    S.pinned = pins
+end
 
 -- Colours by role (lib/palette.lua), following the system's dark mode (`mantle set palette_force
 -- '"night"'` or '"day"' overrides it, '""' follows again). The settings' ink is the fill by day
@@ -66,6 +77,9 @@ local FILL = Pal.role(pal, "fill")
 -- or 1920x1200 while none is known. Every surface goes on it (`output = Sc.output`).
 local W, H = Sc.W, Sc.H
 
+-- The apps and the tray on the stroke (strip.lua): laid out now, since the dock grows with them.
+Strip.model { pinned = S.pinned, W = W, H = H }
+
 -- The popup open now ("" for none): `cal`. One at a time; `mantle toggle pop cal` works.
 local pop = state("pop", "")
 local press = state("press", "") -- the control the pointer is pressed on
@@ -77,7 +91,7 @@ if I.edge == nil then I.edge, I.gen, I.seen = "none", 0, {} end
 if S.edge ~= I.edge then
     I.gen = I.gen + 1
     local def = Mv.move(I.edge, S.edge)
-    local ctx = { W = W, H = H, n = WS.n:get() }
+    local ctx = { W = W, H = H, n = WS.n:get(), xr = Strip.xr:get() }
     I.move = { from = I.edge, to = S.edge, gen = I.gen, t0 = now, def = def, keys = Mv.compile(def, ctx, I.gen) }
     I.edge = S.edge
     I.seen = {}
@@ -117,9 +131,9 @@ do
     timer(1, function() set_zones(current) end)
 end
 
--- The blobs, at rest where the edge puts them. The dock grows with the workspaces, so the rest is a
--- signal of their count.
-local REST_SIG = WS.n:map(function(n) return Mv.rest(I.edge, { W = W, H = H, n = n }) end)
+-- The blobs, at rest where the edge puts them. The dock grows with the workspaces and with the apps
+-- and tray, so the rest is a signal of both.
+local REST_SIG = computed({ WS.n, Strip.xr }, function(n, xr) return Mv.rest(I.edge, { W = W, H = H, n = n, xr = xr }) end)
 local EASED = { duration = 500, easing = "in_out_cubic" }
 
 -- The fill fades over Pal.FADE (1400 ms), for a palette turn and for a saved ink alike.
@@ -280,16 +294,39 @@ local function letters_fade(e)
     local shown = (I.edge == e)
     return shown, (shown and playing()) and math.floor(math.max(0, (MV.def.letters_in - elapsed) * 1000)) or 0
 end
--- It yields to the launcher wherever the two hang (the whole screen as its card): the launcher's
--- field holds the keyboard, and the stack's buttons would take Tab from it.
+-- The apps and the tray (strip.lua): their icons fade with the lettering; the tray's menu card blooms
+-- from its item (pop "tray"), and the notification stack yields to it as to the other cards.
+local STRIP = Strip.build { edge = REST_EDGE, on_screen = I.edge, W = W, H = H, letters = letters_fade, fill = FILL, seen = I.seen,
+    from = (playing() and MV.from ~= "none") and MV.from or nil, from_visible = tick:map(function() return playing() end) }
+for _, node in ipairs(STRIP.menu.blobs) do blobs[#blobs + 1] = node end
+for _, node in ipairs(STRIP.more.blobs) do blobs[#blobs + 1] = node end
+
+-- The stack yields to every card over its place. It yields to the launcher wherever the two hang
+-- (the whole screen as its card): the launcher's field holds the keyboard, and the stack's buttons
+-- would take Tab from it.
 local NOTES = NT.build { edge = REST_EDGE, on_screen = I.edge, W = W, H = H, pal = pal, fill = FILL, seen = I.seen,
     letters = letters_fade, popups = (function()
-        local r = { cal = CAL, launch = { x = 0, y = 0, w = W, h = H } }
+        local r = { cal = CAL, launch = { x = 0, y = 0, w = W, h = H }, tray = STRIP.menu.card, more = STRIP.more.card }
         for k, v in pairs(cards.rects) do r[k] = v end
         return r
     end)(), osd_open = osd_open,
     osd_card = osd_card }
 for _, node in ipairs(NOTES.ink) do blobs[#blobs + 1] = node end
+
+-- Tooltips (tips.lua): a small drip naming the stroke item under the pointer, from the hit areas'
+-- hovers (and the status glyphs' pointer); never while a popup is open, the ink moves or a reply is
+-- typed.
+local TIP = Tips.build { edge = REST_EDGE, on_screen = I.edge, W = W, H = H, fill = FILL, paper = Pal.role(pal, "paper"),
+    block = computed({ pop, tick, NOTES.typing }, function(p, _, t) return p ~= "" or playing() or t == true end),
+    sources = (function()
+        local s = Tips.stroke_sources { edge = REST_EDGE, W = W, H = H, status = STATUS, quiet = qs.quiet,
+            hv = { clock = hover("hit-clock"), search = hover("hit-search"), glyphs = hover("hit-glyphs") },
+            glyphs_ptr = pointer("hit-glyphs"), mark_hover = hover("notes-mark"),
+            mark_at = function() return NT.mark_at(REST_EDGE, W, H) end }
+        for _, x in ipairs(STRIP.sources) do s[#s + 1] = x end
+        return s
+    end)() }
+for _, node in ipairs(TIP.ink) do blobs[#blobs + 1] = node end
 
 -- The ink pass: both days' params, blended by `progress`, which fades with the fills (rigs/night:
 -- params snap, `progress` tweens in step).
@@ -308,7 +345,7 @@ local paper_collar = rect {
     id = "collar",
     width = W, height = H, hittable = false,
     effect = { shader = { source = mantle.config_dir .. "/shaders/ink.frag", params = COLLAR_PARAMS } },
-    children = { rect { id = "collar-goo", width = W, height = H, effect = { blur = BLUR }, children = { collar } } },
+    children = { rect { id = "collar-goo", width = W, height = H, effect = { blur = BLUR }, children = { collar, TIP.collar[1] } } },
 }
 
 -- Lettering, after the ink.
@@ -323,7 +360,10 @@ local letters = {}
 do
     local L = G.letters("top", W, H)
     fx.title_x = WS.n:map(function(n) return G.after_beads("top", n, W, H) end)
-    fx.title_w = WS.n:map(function(n) return math.max(0, math.min(900, L.search.x - 40 - G.after_beads("top", n, W, H))) end)
+    -- It ends 40 px before the apps and tray (strip.lua), or the search glyph without them.
+    fx.title_w = computed({ WS.n, Strip.title_end }, function(n, te)
+        return math.max(0, math.min(900, te - G.after_beads("top", n, W, H)))
+    end)
 end
 fx.status = STATUS
 for _, e in ipairs({ "top", "left", "bottom" }) do
@@ -337,18 +377,24 @@ letters[#letters + 1] = LN.letters
 for _, l in ipairs(cards.letters) do letters[#letters + 1] = l end
 for _, m in ipairs(NOTES.marks) do letters[#letters + 1] = m end
 letters[#letters + 1] = osd_letters
+for _, l in ipairs(STRIP.letters) do letters[#letters + 1] = l end
+letters[#letters + 1] = STRIP.menu.letters
+letters[#letters + 1] = STRIP.more.letters
+for _, l in ipairs(TIP.letters) do letters[#letters + 1] = l end
 
 -- Hit areas, at the numbers the ink is drawn at (lib/geom.lua). Transparent; the ink and the
 -- lettering claim nothing.
 local function toggle(name) pop:set(pop:get() == name and "" or name) end
-local function hit(r, name, h, click, wheel)
-    return rect {
+local function hit(r, name, h, click, wheel, extra)
+    local n = {
         width = r.w, height = r.h, translate = { x = r.x, y = r.y }, hover = h,
         on_press = function() press:set(name) end,
         on_hover = function(inside) if not inside and press:get() == name then press:set("") end end,
         on_click = function() press:set(""); click() end,
         on_wheel = wheel,
     }
+    for k, v in pairs(extra or {}) do n[k] = v end
+    return rect(n)
 end
 local HT = G.hits(REST_EDGE, W, H)
 -- Outside a popup, a click closes it and the wheel does nothing. Every hit area is a direct
@@ -359,7 +405,9 @@ local catcher = rect { width = "fill", height = "fill",
 local hits = {}
 if I.edge ~= "none" then
     hits[#hits + 1] = hit(HT.clock, "clock", hv.clock, function() toggle("cal") end)
-    hits[#hits + 1] = hit(HT.glyphs, "glyphs", hv.glyphs, function() pop:set(Cards.FAMILY[pop:get()] and "" or "qs") end)
+    -- Its `pointer` tells the tooltips which glyph is under it.
+    hits[#hits + 1] = hit(HT.glyphs, "glyphs", hv.glyphs, function() pop:set(Cards.FAMILY[pop:get()] and "" or "qs") end, nil,
+        { pointer = pointer("hit-glyphs") })
     hits[#hits + 1] = hit(HT.search, "search", hv.search, function() toggle("launch") end)
 end
 for _, h in ipairs(ws_hits) do hits[#hits + 1] = h end
@@ -368,6 +416,9 @@ for _, h in ipairs(NOTES.hits) do hits[#hits + 1] = h end
 hits[#hits + 1] = NOTES.face
 for _, h in ipairs(LN.hits) do hits[#hits + 1] = h end
 for _, h in ipairs(cards.hits) do hits[#hits + 1] = h end
+for _, h in ipairs(STRIP.hits) do hits[#hits + 1] = h end
+for _, h in ipairs(STRIP.menu.hits) do hits[#hits + 1] = h end
+for _, h in ipairs(STRIP.more.hits) do hits[#hits + 1] = h end
 
 -- For tests and scripts (`mantle call world`): the settings this evaluation applied, the edge on
 -- screen, the workspaces as the beads show them (key:slot:flags, p populated, u urgent, a active,
@@ -408,6 +459,7 @@ local stage = panel {
         if pop:get() == "cal" then return cal_key(k) end
         if pop:get() == "launch" then return LN.key(k) end
         if pop:get() == "notes" then return NOTES.key(k) end
+        if pop:get() == "tray" then return Tray.key(k) end
         return cards.key(pop:get(), k)
     end,
     child = rect {

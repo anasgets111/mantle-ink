@@ -313,7 +313,7 @@ end
 -- pointer an empty ring marks the row; pressed, it half fills. Rows are fixed slots, so no `list`
 -- keys are involved: slot i shows item i when there is one.
 --
--- C.rows { id, pal, items = <signal or table of { text, detail? }>, selected = <index signal>,
+-- C.rows { id, pal, items = <signal or table of { text, detail?, dim? }>, selected = <index signal>,
 --          on_select = fn(i, item), rules = true, ... }
 -- Optional: max (slots; default #items of a table, else 6), row_h (46), size (20), trailing
 -- (fn(i, item_signal, pal, w, row_h) -> nodes drawn in the row's space, at its right, such as a
@@ -408,6 +408,7 @@ function C.rows(o)
         local look = computed({ item, sel, hot }, function(it, s, h)
             if not it then return { op = 0, press = false } end
             local over = h.row == i
+            if it.dim then return { op = 0.4, press = false } end -- greyed out (a disabled menu entry)
             return { op = (s == i or over) and 1 or 0.8, press = over and h.look == "press" }
         end)
         local size = o.size or 20

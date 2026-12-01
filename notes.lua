@@ -588,6 +588,7 @@ function N.build(o)
     -- by its `pop` value; the OSD's while it shows. A card that yields keeps its place in the stack.
     local blocks = {}
     local function blocking(r)
+        if type(r) == "userdata" then r = r:get() end -- a card that moves (the tray's menu)
         return r ~= nil and overlaps(r, N.extent(o.edge ~= "none" and o.edge or "top", WS.n:get() or 1, o.W, o.H))
     end
     local hist_card = nil

@@ -7,6 +7,10 @@
 --                                      connected, the first screen
 --   wallpaper = "/abs/path/to/picture.jpg"  redrawn as ink on the paper (or "~/..."); unset or
 --                                      unreadable, plain paper
+--   pinned = { "firefox", "kitty" }    apps kept on the stroke, by desktop id (the .desktop file's
+--                                      name without the suffix); running apps join them. A name
+--                                      that matches no installed app is left out (`mantle call
+--                                      stroke` lists it under `missing`)
 --
 -- Personal values go in ~/.config/ink/settings.lua, the same shape, applied after this file. It
 -- reaches the shell through `shell/user`, a symlink to ~/.config/ink that each checkout makes:
