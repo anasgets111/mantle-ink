@@ -252,14 +252,19 @@ end
 
 -- The picture at a card's left, centred on (cx, cy): the sender's image, else its icon in one ink,
 -- else the check the single card had.
-local function picture(n, cx, cy)
+local function picture(n, cx, cy, open)
     if n.image_path then
         return rect { width = 56, height = 56, translate = { x = cx - 28, y = cy - 28 }, radius = 28, clip = "rounded",
             hittable = false, border_width = 1.4, border_color = Pen.role(Lt.pal, "pen", 0.6),
             children = { image { source = n.image_path, fit = "cover", width = 56, height = 56, async = true } } }
     end
     if n.app_icon and n.app_icon ~= "" then
+        -- The card's own opacity doesn't reach this effect.shader layer (a parent's opacity stops at
+        -- it), so a dried card left its icon over the windows: the icon fades by itself.
         return rect { width = 34, height = 34, translate = { x = cx - 17, y = cy - 17 }, hittable = false,
+            opacity = open and 1 or 0,
+            animate = { opacity = open and { duration = P.FADE_IN, easing = "out_quad", delay = P.NOTE_IN, from = 0 }
+                or { duration = P.FADE_OUT, easing = "in_quad" } },
             children = { Ic.ink(n.app_icon, 34) } }
     end
     return rect { width = 2 * cx, height = 2 * cy, hittable = false, children = {
@@ -338,7 +343,7 @@ local function card_face(e)
     local open = e.phase == "in" and not yielding:get()
     local typing = replying:get() == e.k and n.has_reply
     local faces = {
-        picture(n, 58, 65),
+        picture(n, 58, 65, open),
         label(n.summary or "", 100, 46, 28, { italic = true, width = w - 160 }),
         label(line_of(n), 100, 86, 19, { opacity = 0.7, width = w - 140 }),
         cross(w - 42, 26, 12, hx:map(function(o) return o and 0.95 or 0.45 end)),
