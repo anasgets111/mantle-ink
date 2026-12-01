@@ -32,6 +32,18 @@ M.NIGHT = {
     tint = { grain = { 0.281, 0.274, 0.311 }, fibre = { 0.229, 0.223, 0.255 }, vignette = { 0.058, 0.056, 0.067 } },
 }
 
+-- The inks the settings window offers for `ink` (the day fill), darkest first. All dark: the ink
+-- pass thresholds the fill and the wallpaper's drawing was levelled against #121118, so a light
+-- ink would read as a wash. Any "#rrggbb" can still be typed in the window or saved by hand.
+M.INKS = {
+    { name = "Lamp black", hex = M.DAY.fill },
+    { name = "Indigo", hex = "#1c2440" },
+    { name = "Iron gall", hex = "#2a2118" },
+    { name = "Oxblood", hex = "#3a1a1c" },
+    { name = "Bottle green", hex = "#16281f" },
+    { name = "Aubergine", hex = "#291c30" },
+}
+
 -- `mantle set palette_force '"night"'` (or "day") overrides the system for tests; "" follows it.
 -- A bed's private bus has no portal, so the system says "default" there, which is day.
 local force = state("palette_force", "")

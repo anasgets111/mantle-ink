@@ -47,16 +47,10 @@ if ok and type(apply) == "function" then
 end
 -- Then the owner's own settings, kept out of the repo: `shell/user` is a symlink (gitignored) to
 -- `~/.config/ink`, so `user/settings.lua` there is required, watched and reloaded like any module,
--- and personal values (the wallpaper's path) never reach a commit. Absent, nothing happens.
-do
-    local uok, uapply = pcall(require, "user.settings")
-    if uok and type(uapply) == "function" then
-        local ran, err = pcall(uapply, S)
-        if not ran then load_err = tostring(err) end
-    elseif not uok and not tostring(uapply):find("module 'user.settings' not found", 1, true) then
-        load_err = tostring(uapply)
-    end
-end
+-- and personal values (the wallpaper's path) never reach a commit. Absent, nothing happens. A bed
+-- with INK_USER_DIR reads `shell/bed` instead (userdir.lua).
+local UD = require("userdir")
+load_err = UD.apply(S) or load_err
 if S.edge ~= "top" and S.edge ~= "left" and S.edge ~= "bottom" then S.edge = "top" end
 if type(S.ink) ~= "string" or not S.ink:match("^#%x%x%x%x%x%x$") then S.ink = Pal.DAY.fill end
 if type(S.gaps) ~= "number" or S.gaps ~= S.gaps or S.gaps < 0 or S.gaps > 64 then S.gaps = 11 end
@@ -286,6 +280,9 @@ local qs = { quiet = state("quiet", false) }
 local cards = Cards.build { pop = pop, edge = REST_EDGE, W = W, H = H, anchor = AN.qs, fill = FILL, seen = I.seen,
     status = STATUS, quiet = qs.quiet }
 for _, node in ipairs(cards.blobs) do blobs[#blobs + 1] = node end
+
+-- The settings window (setwin.lua): its own `window` surface, saving to the owner's settings.lua.
+local SETWIN = require("setwin").build { S = S, pop = pop }
 
 -- The session (session.lua): the power menu from the clock, the lock screen, the polkit prompt and
 -- idle, the real ones behind settings that default to off.
@@ -535,4 +532,5 @@ local surfaces = {
     cards.surfaces[1],
 }
 for _, s in ipairs(SES.surfaces) do surfaces[#surfaces + 1] = s end
+surfaces[#surfaces + 1] = SETWIN
 return surfaces

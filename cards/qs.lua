@@ -2,8 +2,9 @@
 -- sliders, airplane mode, quiet hours and keep awake as switches, and three rows that open the
 -- Wi-Fi, Bluetooth and sound pages, each with its glyph and what it is doing now; then four rows,
 -- each with a ›, to the media, system, phone and updates cards (cards/media.lua, stats.lua,
--- phone.lua, updates.lua) with what each holds now. The battery sits by the
--- title. Up and Down (with nothing focused) move the volume; Space flips quiet hours, as before.
+-- phone.lua, updates.lua) with what each holds now. The battery sits by the title, and a gear
+-- after it opens the settings window. Up and Down (with nothing focused) move the volume; Space
+-- flips quiet hours, as before.
 --
 -- `quiet` is the shell's named state of that name: notifications read it (the notifications slice
 -- turns it into do-not-disturb). Every call that changes the machine goes through Act.run.
@@ -28,6 +29,11 @@ function M.build(ctx)
     local st = ctx.status
 
     faces[#faces + 1] = K.title("Settings", 40, 56)
+    -- The gear after the title opens the settings window (setwin.lua), closing this card so the
+    -- window gets the keyboard.
+    add(C.glyph { id = "qs-gear", pal = K.pal, name = "Open the settings window", draw = require("setwin").gear,
+        box = { x = 158, y = 36, w = 40, h = 40 }, at = at, visible = open,
+        on_click = function() ctx.pop:set(""); require("setwin").open() end })
     faces[#faces + 1] = rect { width = 40, height = 30, translate = { x = w - 136, y = 41 }, hittable = false,
         children = { Gl.battery(st.battery, Lt.pal, { fade = Lt.GLYPH_FADE }) } }
     faces[#faces + 1] = K.text(mantle.battery:map(function(b)

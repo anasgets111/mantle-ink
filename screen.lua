@@ -13,10 +13,11 @@ local M = {}
 local want
 do
     local ok, apply = pcall(require, "settings")
-    if ok and type(apply) == "function" then
-        local t = {}
-        if pcall(apply, t) and type(t.screen) == "string" and t.screen ~= "" then want = t.screen end
-    end
+    local t = {}
+    if ok and type(apply) == "function" then pcall(apply, t) end
+    -- The owner's settings too (userdir.lua), as shell.lua applies them: a `screen` saved there wins.
+    require("userdir").apply(t)
+    if type(t.screen) == "string" and t.screen ~= "" then want = t.screen end
 end
 M.want = want
 
