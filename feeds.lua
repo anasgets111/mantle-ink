@@ -1,6 +1,7 @@
 -- What the ink shows: the window title, the clock, volume, network and battery, read from the live
 -- capabilities. The workspaces are ws.lua's.
 local M = {}
+local Act = require("lib.act")
 
 M.clock = mantle.clock:map(function(c) return os.date("%H:%M", c.time) end, "")
 M.date = mantle.clock:map(function(c) return os.date("%Y-%m-%d", c.time) end, "")
@@ -55,14 +56,17 @@ M.apps = mantle.applications:map(function(a)
     return out
 end, {})
 function M.launch(e)
-    mantle.applications:launch(e.id)
+    Act.run("launch " .. tostring(e.id), function() mantle.applications:launch(e.id) end)
 end
 
 -- Set the output volume, 0 to 1.
 function M.set_volume(v)
     local a = mantle.audio:get()
     for _, d in ipairs(a and a.sinks or {}) do
-        if d.active then return mantle.audio:set_volume(d.id, math.floor(v * 100 + 0.5)) end
+        if d.active then
+            local pct = math.floor(v * 100 + 0.5)
+            return Act.run("volume " .. pct, function() mantle.audio:set_volume(d.id, pct) end)
+        end
     end
 end
 

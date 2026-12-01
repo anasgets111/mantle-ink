@@ -42,6 +42,10 @@ lists the features the owner picked; build nothing else without asking.
   night paper is one switch. No colour literal anywhere else in `shell/`.
 - In a bed the system bus is real. Reading is fine; actions that change this machine (Wi-Fi,
   Bluetooth, volume, brightness, radios, updates, idle inhibitors, power) need the owner.
+- Every call that changes this machine goes through `shell/lib/act.lua` (`Act.run`). Run a shell
+  in a bed with `NEST_SETENV=INK_DRY=1`, so those calls only log (`mantle -c <cfg> call dry`).
+- A new feature lives in its own file (`shell/cards/NAME.lua`, `shell/NAME.lua`); `shell.lua`,
+  `popups.lua` and `letters.lua` get only the hooks it needs, so builders in parallel rarely meet.
 - Never run `dbus-run-session` without `--config-file=tools/nest-bus.conf`: a private bus with
   service activation started a second document portal, which killed the real one.
 - A new shader runs first in a small panel with bounded loops, then full size. `mantle -c <cfg>
