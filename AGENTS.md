@@ -31,9 +31,12 @@ lists the features the owner picked; build nothing else without asking.
   `niri msg` and `mantle` calls against a bed in `timeout`.
 - Never call `mantle.lock:lock()`, except live with the owner.
 - Session features reach the real machine even from a bed:
-  - A config that declares a `lock` holds a logind sleep delay inhibitor from its start, and any
-    suspend (a lid close, a power menu) locks first. A bed's config declares none; the live copy
-    gets one only in a session with the owner.
+  - Every running Mantle, a bed's included, holds logind's "lock before sleep" delay inhibitor
+    from its start. With a `lock` declared, any suspend (a lid close, a power menu) locks first. The
+    shell gates its lock behind `lock_screen` (off by default, never in a dry shell); it goes on
+    only in a session with the owner.
+  - Never link `shell/user` (the owner's `~/.config/ink`) into a bed's checkout: the owner's gates
+    would come with it.
   - The first read of `mantle.polkit` registers Mantle as the authentication agent for the owner's
     real session, taking prompts from the desktop's agent. Read it only in a session with the owner.
   - A shell that reads `mantle.bluetooth` registers BlueZ's pairing agent on the real machine,
