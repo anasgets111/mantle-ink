@@ -1,8 +1,8 @@
 -- Quick settings, from the status glyphs: the volume, the screen and the keyboard light as
--- sliders, airplane mode and quiet hours as switches, and three rows that open the Wi-Fi,
--- Bluetooth and sound pages, each with its glyph and what it is doing now; then four rows, each
--- with a ›, to the media, system, phone and updates cards (cards/media.lua, stats.lua, phone.lua,
--- updates.lua) with what each holds now. The battery sits by the
+-- sliders, airplane mode, quiet hours and keep awake as switches, and three rows that open the
+-- Wi-Fi, Bluetooth and sound pages, each with its glyph and what it is doing now; then four rows,
+-- each with a ›, to the media, system, phone and updates cards (cards/media.lua, stats.lua,
+-- phone.lua, updates.lua) with what each holds now. The battery sits by the
 -- title. Up and Down (with nothing focused) move the volume; Space flips quiet hours, as before.
 --
 -- `quiet` is the shell's named state of that name: notifications read it (the notifications slice
@@ -14,7 +14,7 @@ local Lt = require("letters")
 local K = require("cards.kit")
 local M = {}
 
-M.W, M.H = 420, 700
+M.W, M.H = 420, 748
 local PAGE_H = 44
 
 local function sink(a) return K.find(a and a.sinks, function(d) return d.active end) end
@@ -87,7 +87,11 @@ function M.build(ctx)
         box = { x = 40, y = 258, w = w - 80, h = 48 }, on_change = set_air })
     add(C.toggle { id = "qs-quiet", pal = K.pal, value = ctx.quiet, label = "Quiet hours", at = at, visible = open,
         box = { x = 40, y = 306, w = w - 80, h = 48 }, on_change = function(v) ctx.quiet:set(v) end })
-    faces[#faces + 1] = K.rule(40, w - 40, 368)
+    -- Keep awake (idle.lua): holds an idle inhibitor through Act.run.
+    local Idle = require("idle")
+    add(C.toggle { id = "qs-awake", pal = K.pal, value = Idle.awake, label = "Keep awake", at = at, visible = open,
+        box = { x = 40, y = 354, w = w - 80, h = 48 }, on_change = Idle.set_awake })
+    faces[#faces + 1] = K.rule(40, w - 40, 416)
 
     -- The pages, each with the stroke's own glyph for it.
     local net_detail = mantle.network:map(function(n)
@@ -122,7 +126,7 @@ function M.build(ctx)
     }
     local NP = 7
     add(C.rows { id = "qs-pages", pal = K.pal, items = pages, selected = 0, max = NP, row_h = PAGE_H, size = 21,
-        box = { x = 4, y = 376, w = w - 36, h = NP * PAGE_H }, at = at, visible = open,
+        box = { x = 4, y = 424, w = w - 36, h = NP * PAGE_H }, at = at, visible = open,
         trailing = function(i, _, _, bw, rh)
             if glyph[i] then
                 return { rect { width = 34, height = 30, translate = { x = bw - 40, y = (rh - 30) / 2 }, hittable = false,

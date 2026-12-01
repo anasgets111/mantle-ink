@@ -163,6 +163,36 @@ function M.node(o)
     }
 end
 
+-- The paper and the drawing now up, for the lock screen and its preview (lock.lua): no pre-pass of
+-- its own (the paper panel's runs each evaluation), no fade, and no `list`, since one bad key would
+-- freeze the surface holding the password field. o = { W, H, ink, drawing (false: plain paper, for
+-- another screen than Ink's, which the drawing wasn't made for) }; `W` and `H` may be "fill".
+function M.still(o)
+    local base = Pal.paper_params()
+    for k, v in pairs(PEN) do base[k] = v end
+    base.ink, base.ink_n = Pal.rgb(o.ink or Pal.DAY.fill), Pal.rgb(Pal.NIGHT.body)
+    local W, H = o.W or "fill", o.H or "fill"
+    return rect {
+        width = W, height = H,
+        children = {
+            shader {
+                width = W, height = H,
+                source = mantle.config_dir .. "/shaders/paper.frag",
+                params = Pal.paper_params(), progress = Pal.progress, animate = { progress = Pal.fade },
+            },
+            rect { width = W, height = H, children = walls:map(function(w)
+                local e = o.drawing ~= false and (w or {})[#(w or {})] or nil
+                if not e then return {} end
+                local p = {}
+                for k, v in pairs(base) do p[k] = v end
+                p.gamma, p.gamma_n, p.has_n = e.gamma or 1, e.gamma_n or 1, e.file_n and 1 or 0
+                return { shader { width = W, height = H, source = FRAG, images = { wall = e.file, wall_n = e.file_n or e.file },
+                    params = p, progress = Pal.progress, animate = { progress = Pal.fade } } }
+            end, {}) },
+        },
+    }
+end
+
 -- For `mantle call world`.
 function M.report()
     local w = walls:get() or {}

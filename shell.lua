@@ -26,6 +26,7 @@ local Launcher = require("launcher")
 local Strip = require("strip")
 local Tray = require("tray")
 local Tips = require("tips")
+local Session = require("session")
 local BLUR = 8
 
 -- ponytail: one global for what must outlive an in-place reload: the edge on screen and the move
@@ -281,6 +282,12 @@ local cards = Cards.build { pop = pop, edge = REST_EDGE, W = W, H = H, anchor = 
     status = STATUS, quiet = qs.quiet }
 for _, node in ipairs(cards.blobs) do blobs[#blobs + 1] = node end
 
+-- The session (session.lua): the power menu from the clock, the lock screen, the polkit prompt and
+-- idle, the real ones behind settings that default to off.
+local SES = Session.build { S = S, pop = pop, edge = REST_EDGE, W = W, H = H, anchor = AN.cal, fill = FILL, pal = pal,
+    seen = I.seen, output = Sc.output }
+for _, node in ipairs(SES.blobs) do blobs[#blobs + 1] = node end
+
 -- The OSD (osd.lua) blooms from the status glyphs on a real volume, brightness or layout change;
 -- shut while quick settings (which shows the volume) is open or the ink is moving.
 local osd_ink, osd_letters, osd_open, osd_card = OSD.build { edge = REST_EDGE, W = W, H = H, pal = pal, fill = FILL, seen = I.seen,
@@ -306,7 +313,8 @@ for _, node in ipairs(STRIP.more.blobs) do blobs[#blobs + 1] = node end
 -- would take Tab from it.
 local NOTES = NT.build { edge = REST_EDGE, on_screen = I.edge, W = W, H = H, pal = pal, fill = FILL, seen = I.seen,
     letters = letters_fade, popups = (function()
-        local r = { cal = CAL, launch = { x = 0, y = 0, w = W, h = H }, tray = STRIP.menu.card, more = STRIP.more.card }
+        local r = { cal = CAL, launch = { x = 0, y = 0, w = W, h = H }, tray = STRIP.menu.card, more = STRIP.more.card,
+            power = SES.card }
         for k, v in pairs(cards.rects) do r[k] = v end
         return r
     end)(), osd_open = osd_open,
@@ -381,6 +389,7 @@ for _, l in ipairs(STRIP.letters) do letters[#letters + 1] = l end
 letters[#letters + 1] = STRIP.menu.letters
 letters[#letters + 1] = STRIP.more.letters
 for _, l in ipairs(TIP.letters) do letters[#letters + 1] = l end
+for _, l in ipairs(SES.letters) do letters[#letters + 1] = l end
 
 -- Hit areas, at the numbers the ink is drawn at (lib/geom.lua). Transparent; the ink and the
 -- lettering claim nothing.
@@ -390,7 +399,7 @@ local function hit(r, name, h, click, wheel, extra)
         width = r.w, height = r.h, translate = { x = r.x, y = r.y }, hover = h,
         on_press = function() press:set(name) end,
         on_hover = function(inside) if not inside and press:get() == name then press:set("") end end,
-        on_click = function() press:set(""); click() end,
+        on_click = function(_, button) press:set(""); click(button) end,
         on_wheel = wheel,
     }
     for k, v in pairs(extra or {}) do n[k] = v end
@@ -404,7 +413,7 @@ local catcher = rect { width = "fill", height = "fill",
     on_click = function() pop:set(""); NOTES.cancel() end, on_wheel = function() end }
 local hits = {}
 if I.edge ~= "none" then
-    hits[#hits + 1] = hit(HT.clock, "clock", hv.clock, function() toggle("cal") end)
+    hits[#hits + 1] = hit(HT.clock, "clock", hv.clock, function(button) if not SES.clock_click(button) then toggle("cal") end end)
     -- Its `pointer` tells the tooltips which glyph is under it.
     hits[#hits + 1] = hit(HT.glyphs, "glyphs", hv.glyphs, function() pop:set(Cards.FAMILY[pop:get()] and "" or "qs") end, nil,
         { pointer = pointer("hit-glyphs") })
@@ -419,6 +428,7 @@ for _, h in ipairs(cards.hits) do hits[#hits + 1] = h end
 for _, h in ipairs(STRIP.hits) do hits[#hits + 1] = h end
 for _, h in ipairs(STRIP.menu.hits) do hits[#hits + 1] = h end
 for _, h in ipairs(STRIP.more.hits) do hits[#hits + 1] = h end
+for _, h in ipairs(SES.hits) do hits[#hits + 1] = h end
 
 -- For tests and scripts (`mantle call world`): the settings this evaluation applied, the edge on
 -- screen, the workspaces as the beads show them (key:slot:flags, p populated, u urgent, a active,
@@ -460,6 +470,7 @@ local stage = panel {
         if pop:get() == "launch" then return LN.key(k) end
         if pop:get() == "notes" then return NOTES.key(k) end
         if pop:get() == "tray" then return Tray.key(k) end
+        if pop:get() == "power" then return SES.key(k) end
         return cards.key(pop:get(), k)
     end,
     child = rect {
@@ -496,7 +507,7 @@ local function edge_panel(name, anchor)
     }
 end
 
-return {
+local surfaces = {
     paper,
     stage,
     edge_panel("top", { top = true, left = true, right = true }),
@@ -505,3 +516,5 @@ return {
     edge_panel("right", { right = true, top = true, bottom = true }),
     cards.surfaces[1],
 }
+for _, s in ipairs(SES.surfaces) do surfaces[#surfaces + 1] = s end
+return surfaces
