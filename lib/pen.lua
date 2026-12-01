@@ -122,7 +122,7 @@ end
 function P.ring(cx, cy, r, seed, o)
     o = o or {}
     local a0, sweep = o.start or -110, o.sweep or 384
-    local amp, drift = o.amp or 0.07 * r, o.drift or 0
+    local amp, drift = o.amp or (0.07 * r), o.drift or 0
     local n = math.max(10, math.floor(sweep / 22))
     local ph1, ph2 = P.hash(seed, 1) * 6.283, P.hash(seed, 2) * 6.283
     local pts = {}

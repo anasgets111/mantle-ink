@@ -150,6 +150,7 @@ local function card_props(c)
     if not props_cache[key] then
         local plan = c.drip and drip_plan or bloom_plan
         local on, off = shape(c, plan(c.drip and P.DRIP_SPREAD or P.SPREAD)), shape(c, plan(0))
+        ---@type table<string, any>
         local o = { key = key }
         for _, id in ipairs(IDS) do o[id] = { on = Mv.props(on[id]), off = Mv.props(off[id]) } end
         props_cache[key] = o

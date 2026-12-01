@@ -42,9 +42,7 @@ end
 
 local gen = 0
 local function reconcile(cur, keep_leaving)
-    local by = {}
     local old = M.shown:get() or {}
-    for _, e in ipairs(old) do by[e.k] = e end
     local out, live_k = {}, {}
     for _, w in ipairs(cur) do
         if not live_k[w.k] then

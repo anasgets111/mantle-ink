@@ -411,7 +411,7 @@ end
 -- length from the centre line.
 M.TIP = { h = 34, shallow = 14, deep = 92, margin = 10 }
 function M.tip(edge, x, y, w, h, deep, W, H)
-    local ix, iy, th = M.inward(edge)
+    local _, iy, th = M.inward(edge)
     local reach = deep and M.TIP.deep or (th / 2 + M.TIP.shallow)
     local m = M.TIP.margin
     if edge == "left" then

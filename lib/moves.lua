@@ -21,7 +21,6 @@ local function lerp(a, b, p) return a + (b - a) * p end
 local function seg(t, a, b) return clamp((t - a) / (b - a)) end
 local function io(p) return p < 0.5 and 4 * p ^ 3 or 1 - (-2 * p + 2) ^ 3 / 2 end
 local function out(p) return 1 - (1 - p) ^ 3 end
-local function back(p) local c = 1.5; return 1 + (c + 1) * (p - 1) ^ 3 + c * (p - 1) ^ 2 end
 M.io, M.out, M.seg = io, out, seg
 
 local function mix(p, q, s) return { x = lerp(p.x, q.x, s), y = lerp(p.y, q.y, s), w = lerp(p.w, q.w, s), h = lerp(p.h, q.h, s) } end
@@ -166,8 +165,8 @@ local function gather(from, to)
     local function stroke_at(t, ctx)
         local W, H = ctx.W, ctx.H
         local A, B = G.stroke(from, W, H, ctx.n, ctx.xr), G.stroke(to, W, H, ctx.n, ctx.xr)
-        local ax, ay = centre(A)
-        local bx, by = centre(B)
+        local _, ay = centre(A)
+        local _, by = centre(B)
         local da, db = (from == "bottom") and 60 or 53, (to == "bottom") and 60 or 53
         if t < G1[2] then return mix(A, drop(W / 2, ay, da), io(seg(t, G1[1], G1[2]))) end
         if t < TR[2] then
@@ -181,7 +180,7 @@ local function gather(from, to)
         letters_out = 0, letters_in = 1.6,
         zones = { { 0.5, "mid" }, { 1.3, to } },
         frame = function(t, ctx)
-            local W, H = ctx.W, ctx.H
+            local H = ctx.H
             local o = {}
             o.H = stroke_at(t, ctx)
             local tlc = corner("tl", H)

@@ -50,6 +50,7 @@ local FADE = Pal.fade
 
 local quiet = state("quiet", false)
 local stack = state("notes_stack", {})
+---@type StateSignal<table<string, true>|false>
 local seen = state("notes_seen", false)
 local replying = state("notes_reply", "") -- the key of the card being replied to
 local pop = state("pop", "")
@@ -109,11 +110,13 @@ local function overlaps(a, b)
 end
 -- True while an open card (a popup, the OSD) covers the stack's place: then its cards dry back and
 -- new ones wait, unseen, to drip once it closes. Built by N.build.
-local yielding = nil
+---@type Signal<boolean>
+local yielding
 -- The stack's buttons are keyboard controls only while it shows: a yielded card is merely
 -- unhittable, which leaves its buttons in the Tab order, and a named control anywhere on the stage
 -- takes Tab from the launcher's field (launcher.lua; the stack yields to the launcher wherever it is).
-local buttons_on = nil
+---@type Signal<boolean>
+local buttons_on
 local function yields() return yielding ~= nil and yielding:get() == true end
 -- Per mount number, true once that card has been open P.NOTE_IN ms: its face's gate (lib/gate.lua)
 -- waits as its fade-in does, so a sender's emoji never shows over the drip. Built by N.build.
@@ -339,7 +342,7 @@ local function by_id(id)
 end
 
 local draft = state("notes_draft", "") -- the reply as typed, for the Send blot
-local function send_reply(id, k, t)
+local function send_reply(id, t)
     replying:set("")
     draft:set("")
     if t and t:match("%S") then mantle.notifications:reply(id, t) end
@@ -385,12 +388,12 @@ local function card_face(e)
             selection = Pal.mid:map(function(p) return { background = p.pen .. "40" } end),
             autofocus = true, accessible_name = "Reply",
             on_change = function(t) draft:set(t) end,
-            on_submit = function(t) send_reply(e.id, e.k, t) end,
+            on_submit = function(t) send_reply(e.id, t) end,
             on_cancel = function() replying:set("") end,
         }
         local f, hs = C.button { id = "note-" .. m .. "-send", pal = Lt.pal, text = "Send", kind = "key",
             box = { x = w - 104, y = 137, w = 78, h = 34 }, visible = buttons_on,
-            on_click = function() send_reply(e.id, e.k, draft:get()) end }
+            on_click = function() send_reply(e.id, draft:get()) end }
         faces[#faces + 1] = gated(f)
         for _, x in ipairs(hs) do hits[#hits + 1] = x end
     elseif h == N.H_ACT then
@@ -624,6 +627,7 @@ function N.build(o)
     blocks.notes = hist_card
     -- A card that moves (a signal: the tray's menu, a submenu that grows, the updates card on its
     -- mark) is read again when it changes.
+    ---@type any[]
     local deps = { pop, o.osd_open or false, WS.n }
     for _, r in pairs(blocks) do if type(r) == "userdata" then deps[#deps + 1] = r end end
     yielding = computed(deps, function(p, osd)

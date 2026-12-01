@@ -25,6 +25,7 @@
 -- Personal values go in ~/.config/ink/settings.lua, the same shape, applied after this file. It
 -- reaches the shell through `shell/user`, a symlink to ~/.config/ink that each checkout makes:
 -- `ln -s ~/.config/ink shell/user`.
+---@diagnostic disable: lowercase-global
 return function(_ENV)
     edge = "top" -- "top", "left" or "bottom"
     ink = "#121118"

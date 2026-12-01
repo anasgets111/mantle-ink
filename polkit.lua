@@ -12,7 +12,6 @@
 --   - the preview (`mantle set preview '"polkit"'`) is a stand-in request, its field sending to
 --     lock/authenticate, which outside a `lock` surface and while unlocked goes nowhere (lock.lua).
 local C = require("lib.controls")
-local Pal = require("lib.palette")
 local Pen = require("lib.pen")
 local Act = require("lib.act")
 local Sh = require("sheet")

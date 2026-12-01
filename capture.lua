@@ -190,7 +190,7 @@ function M.card(o)
     return { blobs = blobs, card = card, open = open,
         letters = P.letters("capture", open, { rect { width = 0, height = 0, translate = pos, hittable = false, children = faces } }),
         hits = { rect { width = 0, height = 0, translate = pos, visible = open, children = hits } },
-        key = function() return false end }
+        key = function(_) return false end }
 end
 
 return M

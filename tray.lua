@@ -105,7 +105,7 @@ function M.wheel(e, steps)
     carry[e.id] = c - whole
     if whole == 0 then return end
     Act.run("tray.scroll " .. (e.name ~= "" and e.name or "item") .. " " .. whole,
-        function() mantle.tray:scroll(e.id, math.tointeger(whole), "vertical") end)
+        function() mantle.tray:scroll(e.id, math.tointeger(whole) --[[@as integer]], "vertical") end)
 end
 
 function M.tip(e) return e and e.tip or "" end

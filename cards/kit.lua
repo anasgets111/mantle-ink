@@ -120,6 +120,7 @@ function K.both(a, b) return computed({ a, b }, function(x, y) return x == true 
 function K.echo(name, sig, write, o)
     o = o or {}
     local hold, every = o.hold or 1400, o.every or 0
+    ---@type StateSignal<{ v: any }|false>
     local loc = state("echo_" .. name, false)
     local shown = computed({ sig, loc }, function(s, l)
         if type(l) == "table" then return l.v end

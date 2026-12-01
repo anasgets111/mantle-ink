@@ -168,8 +168,9 @@ end
 -- 45 and 48 fog, 51 to 65 and 80 to 82 rain, freezing kinds and 71 to 86 snow, 95 to 99 storm,
 -- anything else clouds. No code yet: "none", hidden.
 function M.weather_state(code, is_day, temp)
-    if tonumber(code) == nil then return { kind = "none" } end
-    local c = math.floor(tonumber(code))
+    local n = tonumber(code)
+    if n == nil then return { kind = "none" } end
+    local c = math.floor(n)
     local kind
     if c == 0 or c == 1 then kind = (is_day == 0 or is_day == false) and "clear_night" or "clear_day"
     elseif c == 2 or c == 3 then kind = "clouds"
@@ -659,6 +660,7 @@ end
 -- ---------------------------------------------------------------------------------------------
 -- Weather
 
+---@diagnostic disable-next-line: deprecated
 local atan2 = math.atan2 or function(y, x) return math.atan(y, x) end
 local function deg(a) return a * 180 / math.pi end
 -- The upper meeting point of two circles.

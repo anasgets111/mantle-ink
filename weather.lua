@@ -19,6 +19,7 @@ local M = {}
 M.EVERY = 30 * 60 -- seconds between attempts
 local URL = "https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s&current_weather=true"
 
+---@type StateSignal<table|false>
 local cache = state("weather_cache", false) -- { key, at, attempt, city, cw = { code, is_day, temp, time } }
 
 local function path()
@@ -29,6 +30,7 @@ local function path()
 end
 M.path = path
 
+---@type { city: string, lat: string, lon: string, key: string }?
 local place = nil -- { city, lat, lon, key } from the settings, or nil
 local warned = false
 
@@ -42,15 +44,17 @@ local function write(c)
 end
 
 local tick
-local function fetch()
+-- `p` is the place at the call: a reply that lands after the settings moved the city is filed
+-- under the city it was asked for.
+local function fetch(p)
     local c = cache:get()
     local t = now()
     local stamped = {}
     for k, v in pairs(type(c) == "table" and c or {}) do stamped[k] = v end
-    stamped.key, stamped.attempt, stamped.city = place.key, t, place.city
+    stamped.key, stamped.attempt, stamped.city = p.key, t, p.city
     stamped.at = stamped.at or 0
     write(stamped)
-    local url = string.format(URL, place.lat, place.lon)
+    local url = string.format(URL, p.lat, p.lon)
     process.capture("curl", { "-fsS", "--max-time", "15", url }, function(out, code)
         if code == nil then return end -- a reload or a failed spawn: the attempt is stamped anyway
         local ok, d = false, nil
@@ -58,10 +62,10 @@ local function fetch()
         local cw = ok and type(d) == "table" and type(d.current_weather) == "table" and d.current_weather or nil
         if cw and tonumber(cw.weathercode) and tonumber(cw.temperature) then
             local t2 = now()
-            write({ key = place.key, at = t2, attempt = t2, city = place.city,
+            write({ key = p.key, at = t2, attempt = t2, city = p.city,
                 cw = { code = tonumber(cw.weathercode), is_day = tonumber(cw.is_day), temp = tonumber(cw.temperature), time = cw.time } })
         else
-            log.warn(string.format("weather: no reading for %s (curl exit %s)", place.city, tostring(code)))
+            log.warn(string.format("weather: no reading for %s (curl exit %s)", p.city, tostring(code)))
         end
         tick()
     end)
@@ -74,7 +78,7 @@ tick = function()
     if type(c) ~= "table" or c.key ~= place.key then return end
     local last = math.max(tonumber(c.at) or 0, tonumber(c.attempt) or 0)
     local wait = last + M.EVERY - now()
-    if wait <= 0 then fetch() else timer(math.floor(wait * 1000) + 500, tick) end
+    if wait <= 0 then fetch(place) else timer(math.floor(wait * 1000) + 500, tick) end
 end
 
 -- Reads the settings' `weather` table. Call once per evaluation.

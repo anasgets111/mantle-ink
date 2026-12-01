@@ -35,7 +35,6 @@ local Pal = require("lib.palette")
 local Gl = require("lib.glyphs")
 local Act = require("lib.act")
 local Lt = require("letters")
-local WS = require("ws")
 local Wx = require("weather")
 local Cap = require("capture")
 local M = {}

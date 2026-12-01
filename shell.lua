@@ -244,7 +244,6 @@ for _, l in ipairs(bead_layers) do blobs[#blobs + 1] = l end
 
 -- Popups bloom from the stroke at rest; a move closes them first.
 local REST_EDGE = I.edge ~= "none" and I.edge or "top"
-local LA = G.letters(REST_EDGE, W, H)
 local cal = {
     open = pop:map(function(p) return p == "cal" end), today = F.date, press = press,
     offset = state("cal_offset", 0), from_off = state("cal_from_off", 0), sel = state("cal_sel", 1),
@@ -380,7 +379,6 @@ local fx = {
 local letters = {}
 -- On the bar the title starts after the beads.
 do
-    local L = G.letters("top", W, H)
     fx.title_x = WS.n:map(function(n) return G.after_beads("top", n, W, H) end)
     -- It ends 40 px before the apps and tray (strip.lua), or the search glyph without them.
     fx.title_w = computed({ WS.n, Strip.title_end }, function(n, te)
