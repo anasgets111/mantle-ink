@@ -36,6 +36,8 @@ lists the features the owner picked; build nothing else without asking.
     gets one only in a session with the owner.
   - The first read of `mantle.polkit` registers Mantle as the authentication agent for the owner's
     real session, taking prompts from the desktop's agent. Read it only in a session with the owner.
+  - A shell that reads `mantle.bluetooth` registers BlueZ's pairing agent on the real machine,
+    even from a bed. Run beds that read it briefly, and only while the owner's shell is Ink.
   - An idle chain's lock and suspend act on the real machine, and a bed's seat sits idle. Build the
     chain with those actions stubbed; the real ones go live only with the owner.
 - Colours come from `shell/lib/palette.lua`, as signals by role (paper, fill, body, pen, verm), so
