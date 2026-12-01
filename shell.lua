@@ -283,7 +283,11 @@ end
 -- It yields to the launcher wherever the two hang (the whole screen as its card): the launcher's
 -- field holds the keyboard, and the stack's buttons would take Tab from it.
 local NOTES = NT.build { edge = REST_EDGE, on_screen = I.edge, W = W, H = H, pal = pal, fill = FILL, seen = I.seen,
-    letters = letters_fade, popups = { cal = CAL, launch = { x = 0, y = 0, w = W, h = H }, qs = QS }, osd_open = osd_open,
+    letters = letters_fade, popups = (function()
+        local r = { cal = CAL, launch = { x = 0, y = 0, w = W, h = H } }
+        for k, v in pairs(cards.rects) do r[k] = v end
+        return r
+    end)(), osd_open = osd_open,
     osd_card = osd_card }
 for _, node in ipairs(NOTES.ink) do blobs[#blobs + 1] = node end
 

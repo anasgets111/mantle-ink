@@ -33,6 +33,9 @@ function M.build(ctx)
         o.keys[names[i]] = c.key
     end
     for _, b in ipairs(ask.blobs) do o.blobs[#o.blobs + 1] = b end
+    -- Each card's rect by its pop value, for whatever must keep clear of it (the notification stack).
+    o.rects = { ask = ask.card }
+    for i, c in ipairs(cards) do o.rects[names[i]] = c.card end
     -- For tests and scripts (`mantle call cards`): each card's rect on screen, and the prompt's request.
     action("cards", function()
         local r = { request = ask.request:get() or false }
