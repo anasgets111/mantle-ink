@@ -150,6 +150,53 @@ function K.short(s, n)
     return s:sub(1, (utf8.offset(s, n) or (#s + 1)) - 1):gsub("%s+$", "") .. "…"
 end
 
+-- A reading with the slider's look and no handle: a faint pen track and the value as a solid stroke
+-- along it, with an optional label at the left and a figure at the right. It takes no pointer.
+-- `o`: id (seeds the hand), value (0..1 signal), label, figure (string signal), box { x, y, w, h },
+-- label_w (124), size (19), role (a signal of the stroke's role, default "pen": "verm" warns).
+-- The solid stroke's taper ends on the track's level lead-in (lib/pen.lua's note).
+function K.gauge(o)
+    local b = o.box
+    local label_w = o.label and (o.label_w or 124) or 0
+    local X0, X1 = label_w + 10, b.w - (o.figure and 70 or 10)
+    local cy = b.h / 2
+    local cmds = Pen.track(X0, X1, cy, Pen.seed(o.id), 1.6, 24)
+    local v = computed({ o.value }, function(x) return Pen.clamp(tonumber(x) or 0, 0, 1) end)
+    local role = o.role or "pen"
+    local colour = computed({ K.pal, role }, function(p, r) return p[r] or p.pen end)
+    local kids = {
+        Pen.stroke(K.pal, b.w, b.h, cmds, { stroke_width = 1.5, opacity = 0.3 }),
+        Pen.stroke(K.pal, b.w, b.h, cmds, { stroke_width = 3.2, taper_start = 14, trim_end = v, stroke = colour,
+            animate = { trim_end = Pen.ease(420, "out_cubic") } }),
+    }
+    if o.label then
+        kids[#kids + 1] = Pen.label(K.pal, o.label, 0, cy, o.size or 19, { width = label_w, opacity = 0.88 })
+    end
+    if o.figure then
+        kids[#kids + 1] = Pen.label(K.pal, o.figure, b.w, cy, 17, { align = "end", width = 68, spacing = 0.4, opacity = 0.7 })
+    end
+    return rect { width = b.w, height = b.h, translate = { x = b.x, y = b.y }, hittable = false, children = kids }
+end
+
+-- "12:04", or "yesterday 12:04", or "3 Mar" for unix seconds `t`, against unix seconds `now`.
+function K.when_at(t, now)
+    if not t then return "" end
+    local d, today = os.date("*t", t), os.date("*t", now or os.time())
+    if d.year == today.year and d.yday == today.yday then return os.date("%H:%M", t) end
+    if d.year == today.year and d.yday == today.yday - 1 then return "yesterday " .. os.date("%H:%M", t) end
+    return d.day .. os.date(" %b", t)
+end
+
+-- Bytes as "340 MB", "1.2 GB", "12 kB" (powers of 1000).
+function K.bytes(n)
+    n = tonumber(n) or 0
+    local units = { "B", "kB", "MB", "GB", "TB" }
+    local i = 1
+    while n >= 1000 and i < #units do n, i = n / 1000, i + 1 end
+    if i == 1 or n >= 100 then return string.format("%d %s", math.floor(n + 0.5), units[i]) end
+    return string.format("%.1f %s", n, units[i])
+end
+
 -- The first entry of `list` matching `pred`, and its index.
 function K.find(list, pred)
     for i, v in ipairs(list or {}) do if pred(v) then return v, i end end

@@ -646,4 +646,53 @@ function C.busy(o)
     return face(b, kids, { accessible_name = o.name or o.label or "Busy" }), {}
 end
 
+-- ---------------------------------------------------------------------------------------------
+-- Glyph buttons: a drawing instead of a word (the media card's previous, play and next). kind
+-- "text" (the default): the drawing in the pen, a little larger under the pointer, giving when
+-- pressed. kind "key": the drawing in the ink's body on a round paper blot, the key action's blot.
+--
+-- C.glyph { id, pal, draw = fn(colour_signal, w, h) -> nodes, name = "Play", on_click = fn(), ... }
+-- `draw` gets the colour to paint in (a signal of the pen, the body on a blot, or the vermilion
+-- with `danger`) and the box's size, and returns nodes in the box's space: fills or untapered
+-- strokes only (Pen's note). Default box 44 x 44.
+function C.glyph(o)
+    local pal = o.pal
+    local key = o.kind == "key"
+    local b = box_of(o, 44, 44)
+    local look, sig = pointer(o.id, o.force)
+    local seed = Pen.seed(o.id)
+    local role = key and "body" or (o.danger and "verm" or "pen")
+    local inner = rect { width = b.w, height = b.h, hittable = false, children = o.draw(Pen.role(pal, role), b.w, b.h),
+        opacity = key and 1 or look:map(function(l) return l.hover and 1 or 0.86 end), animate = { opacity = Pen.ease(TOUCH) } }
+    local kids
+    if key then
+        local s = math.min(b.w, b.h)
+        kids = { rect {
+            width = b.w, height = b.h, origin = { x = 0.5, y = 0.5 },
+            scale = look:map(function(l) return l.press and 0.92 or 1 end), animate = { scale = Pen.ease(110) },
+            children = {
+                rect { width = s, height = s, translate = { x = (b.w - s) / 2, y = (b.h - s) / 2 },
+                    background = Pen.role(pal, o.danger and "verm" or "pen"),
+                    shape = look:map(function(l) return blot_shape(s, s, seed, l.hover and 2.2 or 0) end),
+                    animate = { shape = Pen.ease(170) } },
+                inner,
+            },
+        } }
+    else
+        kids = { rect {
+            width = b.w, height = b.h, origin = { x = 0.5, y = 0.5 },
+            scale = look:map(function(l) return l.press and 0.9 or (l.hover and 1.08 or 1) end),
+            animate = { scale = Pen.ease(140, "out_back") },
+            children = { inner },
+        } }
+    end
+    local hits = { hit(o, b, sig, o.name or o.id, {
+        on_click = function(_, button)
+            sig.press:set(false)
+            if button == "left" and o.on_click then o.on_click() end
+        end,
+    }) }
+    return face(b, kids), hits
+end
+
 return C

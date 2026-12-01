@@ -55,8 +55,14 @@ function P.seed(name)
 end
 
 -- One role of the palette as a signal of its colour, optionally with an alpha suffix (0..1), for
--- the few properties that take a colour but no opacity (a placeholder).
+-- the few properties that take a colour but no opacity (a placeholder). `name` may be a signal of a
+-- role.
 function P.role(pal, name, alpha)
+    if name ~= nil and type(name) ~= "string" then
+        -- The role itself a signal ("pen" or "verm"): a reading that turns to a warning.
+        local suffix = alpha and string.format("%02x", math.floor(alpha * 255 + 0.5)) or ""
+        return computed({ pal, name }, function(p, n) return (p[n] or p.pen) .. suffix end)
+    end
     if not alpha then return pal:map(function(p) return p[name] end) end
     local suffix = string.format("%02x", math.floor(alpha * 255 + 0.5))
     return pal:map(function(p) return p[name] .. suffix end)
@@ -73,7 +79,8 @@ end
 
 -- Text whose capitals sit centred on y, starting at x (or centred on it, or ending at it):
 -- popups.lua's P.label, coloured by a role. `o`: width, align, italic, spacing, opacity, animate,
--- role (default "pen"), geometry (then the text is content-sized, so the geometry is the ink's).
+-- role (default "pen"), geometry (then the text is content-sized, so the geometry is the ink's),
+-- elide (true: one line, cut at the end with an ellipsis).
 function P.label(pal, content, x, y, size, o)
     o = o or {}
     local w, h = o.width or 300, size * 1.5
@@ -82,6 +89,7 @@ function P.label(pal, content, x, y, size, o)
     local t = { content = content, font = P.SERIF, italic = o.italic or false, font_size = size,
         letter_spacing = o.spacing or 0, foreground = P.role(pal, o.role or "pen"), text_align = align, align_v = "center",
         translate = { x = 0, y = size * P.OPTICAL } }
+    if o.elide then t.elide = "end" end
     if o.geometry then
         t.geometry = o.geometry
         t.align_h = align == "center" and "center" or (align == "end" and "end" or "start")

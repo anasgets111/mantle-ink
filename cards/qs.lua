@@ -1,6 +1,8 @@
 -- Quick settings, from the status glyphs: the volume, the screen and the keyboard light as
 -- sliders, airplane mode and quiet hours as switches, and three rows that open the Wi-Fi,
--- Bluetooth and sound pages, each with its glyph and what it is doing now. The battery sits by the
+-- Bluetooth and sound pages, each with its glyph and what it is doing now; then four rows, each
+-- with a ›, to the media, system, phone and updates cards (cards/media.lua, stats.lua, phone.lua,
+-- updates.lua) with what each holds now. The battery sits by the
 -- title. Up and Down (with nothing focused) move the volume; Space flips quiet hours, as before.
 --
 -- `quiet` is the shell's named state of that name: notifications read it (the notifications slice
@@ -12,7 +14,8 @@ local Lt = require("letters")
 local K = require("cards.kit")
 local M = {}
 
-M.W, M.H = 420, 532
+M.W, M.H = 420, 700
+local PAGE_H = 44
 
 local function sink(a) return K.find(a and a.sinks, function(d) return d.active end) end
 
@@ -101,20 +104,32 @@ function M.build(ctx)
         return "on"
     end, "")
     local au_detail = dev:map(function(d) return d and K.short(d.name, 18) or "" end)
-    local pages = computed({ net_detail, bt_detail, au_detail }, function(a, b, s)
+    local more = ctx.more or {}
+    local function sig(x, d) if x == nil then return d end; return x end
+    local pages = computed({ net_detail, bt_detail, au_detail, sig(more.media, ""), sig(more.stats, ""), sig(more.phone, ""),
+        sig(more.updates, 0) }, function(a, b, s, md, sy, ph, upn)
         return { { text = "Wi-Fi", detail = a, page = "wifi" }, { text = "Bluetooth", detail = b, page = "bt" },
-            { text = "Sound", detail = s, page = "audio" } }
+            { text = "Sound", detail = s, page = "audio" },
+            { text = "Media", detail = md, page = "media" }, { text = "System", detail = sy, page = "stats" },
+            { text = "Phone", detail = ph, page = "phone" },
+            { text = (upn or 0) > 0 and string.format("Updates (%d)", upn) or "Updates", detail = (upn or 0) > 0 and "" or "none",
+                page = "updates" } }
     end)
     local glyph = {
         function() return Gl.network(st.network, Lt.pal, { fade = Lt.GLYPH_FADE }) end,
         function() return Gl.bluetooth(st.bluetooth, Lt.pal, { fade = Lt.GLYPH_FADE }) end,
         function() return Gl.volume(st.volume, Lt.pal, { fade = Lt.GLYPH_FADE }) end,
     }
-    add(C.rows { id = "qs-pages", pal = K.pal, items = pages, selected = 0, max = 3, row_h = 46, size = 21,
-        box = { x = 4, y = 376, w = w - 36, h = 3 * 46 }, at = at, visible = open,
+    local NP = 7
+    add(C.rows { id = "qs-pages", pal = K.pal, items = pages, selected = 0, max = NP, row_h = PAGE_H, size = 21,
+        box = { x = 4, y = 376, w = w - 36, h = NP * PAGE_H }, at = at, visible = open,
         trailing = function(i, _, _, bw, rh)
-            return { rect { width = 34, height = 30, translate = { x = bw - 40, y = (rh - 30) / 2 }, hittable = false,
-                children = { glyph[i]() } } }
+            if glyph[i] then
+                return { rect { width = 34, height = 30, translate = { x = bw - 40, y = (rh - 30) / 2 }, hittable = false,
+                    children = { glyph[i]() } } }
+            end
+            -- A card of its own: the pen's ›.
+            return { K.text("›", bw - 23, rh / 2, 26, { align = "center", width = 30, opacity = 0.8 }) }
         end,
         on_select = function(_, e) ctx.pop:set(e.page) end })
 

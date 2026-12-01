@@ -13,19 +13,32 @@ local Wifi = require("cards.wifi")
 local Bt = require("cards.bluetooth")
 local Audio = require("cards.audio")
 local Ask = require("cards.ask")
+local Media = require("cards.media")
+local Stats = require("cards.stats")
+local Phone = require("cards.phone")
+local Updates = require("cards.updates")
 local M = {}
 
 -- The pops this family owns: a click on the status glyphs closes any of them.
-M.FAMILY = { qs = true, wifi = true, bt = true, audio = true, ask = true }
+M.FAMILY = { qs = true, wifi = true, bt = true, audio = true, ask = true, media = true, stats = true, phone = true,
+    updates = true }
+
+-- The cards past the hub's own pages (media, system, phone, updates), each with the one function a
+-- mark on the stroke calls to open it: `M.OPEN.media(pop)`. They hang from the glyphs' neck for now;
+-- a mark of their own passes its anchor in `ctx.anchor` to the card's build.
+M.OPEN = { media = Media.open, stats = Stats.open, phone = Phone.open, updates = Updates.open }
 
 -- `ctx`: pop (the shell's popup state), edge (the edge at rest), W, H, anchor (the glyphs' anchor,
 -- geom.lua's anchors().qs), fill (the ink's fill signal), seen (the edge's bloom table), status
 -- (Gl.live()), quiet (the `quiet` state).
 function M.build(ctx)
-    local cards = { QS.build(ctx), Wifi.build(ctx), Bt.build(ctx), Audio.build(ctx) }
+    -- The hub's rows show what the further cards hold, so those are built first.
+    local media, stats, phone, updates = Media.build(ctx), Stats.build(ctx), Phone.build(ctx), Updates.build(ctx)
+    ctx.more = { media = media.summary, stats = stats.summary, phone = phone.summary, updates = updates.count }
+    local cards = { QS.build(ctx), Wifi.build(ctx), Bt.build(ctx), Audio.build(ctx), media, stats, phone, updates }
     local ask = Ask.build(ctx)
     local o = { blobs = {}, letters = {}, hits = {}, keys = {}, surfaces = { ask.panel }, ask = ask }
-    local names = { "qs", "wifi", "bt", "audio" }
+    local names = { "qs", "wifi", "bt", "audio", "media", "stats", "phone", "updates" }
     for i, c in ipairs(cards) do
         for _, b in ipairs(c.blobs) do o.blobs[#o.blobs + 1] = b end
         o.letters[#o.letters + 1] = c.letters
