@@ -18,7 +18,8 @@
 --     M.bluetooth(st, pal, o)   M.weather(st, pal, o)
 --   `o` (optional): `size` (the box's height, default 30; the drawing scales with it), `beat` (a
 --   signal: each new value replays the run-dry shiver), `dry` (false: no running dry), `temp`
---   (weather: the temperature beside the glyph).
+--   (weather: the temperature beside the glyph), `fade` (an animate entry, or a signal of one, put on
+--   every colour the glyph paints, so a palette flip fades it instead of snapping it).
 --
 -- Colours are palette roles only: `pen` for the line knocked out of the ink, `body` for keylines
 -- (a mark crossing paper is edged in the ink's body so it cuts what it crosses), `verm` at
@@ -348,12 +349,37 @@ local function seq(v0, segs, extra)
     return e
 end
 
+-- `fade` on every colour `node` and its children paint (nodes are plain tables until the engine
+-- reads them). An animate table is copied, since keyed() shares one between two paths.
+local COLOURS = { "background", "border_color", "fill", "stroke", "foreground" }
+local function tint(node, fade)
+    if type(node) ~= "table" or is_sig(node) then return end
+    local a
+    for _, k in ipairs(COLOURS) do
+        if node[k] ~= nil then
+            if not a then
+                a = {}
+                if type(node.animate) == "table" and not is_sig(node.animate) then
+                    for key, v in pairs(node.animate) do a[key] = v end
+                end
+            end
+            a[k] = fade
+        end
+    end
+    if a then node.animate = a end
+    if type(node.children) == "table" and not is_sig(node.children) then
+        for _, c in ipairs(node.children) do tint(c, fade) end
+    end
+end
+
 -- The glyph's box: `w` x 30 with the state's children, hidden while the state is nil or its kind
 -- is "none". Any `size` but 30 scales the whole drawing from the box's top-left.
 local function glyph(w, st, o, build)
     local node = rect { width = w, height = M.H, children = lift(st, function(s)
         if not s or s.kind == "none" then return {} end
-        return build(s)
+        local kids = build(s)
+        if o.fade then for _, k in ipairs(kids) do tint(k, o.fade) end end
+        return kids
     end) }
     local size = o.size or M.H
     if size ~= M.H then

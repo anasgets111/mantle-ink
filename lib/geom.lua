@@ -23,11 +23,21 @@ M.SWELLS = { 2, 3, 4 }
 -- windows, on a neck, and folds into the bead at rest.
 M.BEAD = { x0 = 92, dock_x0 = 50, step = 44, along = 30, act_along = 42, proud = 7, act_proud = 11 }
 M.DRIP = { hang = 55.5, dock_hang = 63, r = 12, act = 1.34, neck = 10, act_neck = 12, sag = 4 }
-M.MAX = 12 -- hit areas kept ready: a workspace past this gets ink but no hit area
 
 -- The dock grows to the left by one pitch for every workspace past the first, so its beads sit
 -- before the search glyph and everything it held before stays where it was.
 function M.dock_ext(n) return M.BEAD.step * math.max(0, (n or 1) - 1) end
+
+-- How many beads `edge` can show on a W x H screen: along the bar and the rail to the screen's far
+-- edge, on the dock until it has grown past the screen's left edge. Each gets a hit area, so every
+-- bead on screen takes clicks whatever the count. Past them the stroke runs into the search glyph,
+-- the status glyphs and the clock (shell/NOTES.md gives the count per edge where each is met).
+function M.slots(edge, W, H)
+    local b = M.BEAD
+    if edge == "top" then return math.floor((W - b.x0) / b.step) + 1 end
+    if edge == "left" then return math.floor((H - b.x0) / b.step) + 1 end
+    return math.floor((W / 2 - M.DOCK_W / 2 + b.dock_x0 + b.step / 2) / b.step) + 1
+end
 
 -- The stroke on `edge`. `n` (the workspace count) only matters for the dock; without it the dock is
 -- its 600 px base, which the lettering, the popups and the hit areas are placed on.
@@ -95,22 +105,24 @@ end
 -- stroke, and four swells on its sides. The draft's calendar card (anchor 1494,46; card 1140,100
 -- 400x372; neck 1494,72 r21) is the pattern for every edge. A swell is a flat ellipse along a
 -- side, `at` of the way along it, standing `out` px proud of it at rest: a pressure mark, not a
--- wart. `swell` scales them for smaller cards.
+-- wart. `swell` scales them for smaller cards. On the bar and the rail a card opens away from the
+-- screen's middle, unless `after` is set: then it always lies after its anchor along the stroke
+-- (right of it on the bar, below it on the rail), as the notification does, clear of the beads.
 local SWELLS = {
     { side = "left", at = 0.26, along = 70, across = 22, out = 4 },
     { side = "right", at = 0.56, along = 76, across = 22, out = 5 },
     { side = "bottom", at = 0.42, along = 84, across = 24, out = 5 },
     { side = "left", at = 0.74, along = 48, across = 18, out = 3 }, -- ends clear of the corner's round
 }
-function M.card(edge, ax, ay, w, h, W, H, swell)
+function M.card(edge, ax, ay, w, h, W, H, swell, after)
     local b = M.stroke(edge, W, H)
     local x, y, nx, ny
     if edge == "top" then
-        x = (ax > W / 2) and (ax + 46 - w) or (ax - 46)
+        x = (ax > W / 2 and not after) and (ax + 46 - w) or (ax - 46)
         y, nx, ny = b.y + b.h + 46, ax, b.y + b.h + 12
     elseif edge == "left" then
         x = b.x + b.w + 46
-        y = (ay > H / 2) and (ay + 46 - h) or (ay - 46)
+        y = (ay > H / 2 and not after) and (ay + 46 - h) or (ay - 46)
         nx, ny = b.x + b.w + 12, ay
     else
         -- Above the dock the workspace drops drip between it and the card, so the card sits clear
@@ -162,18 +174,33 @@ function M.letters(edge, W, H)
 end
 
 -- Where each popup leaves the stroke: the calendar at the clock, quick settings at the glyphs, the
--- launcher at its search glyph, notifications clear of the workspace drops (on the bar up to 11
--- beads; on the dock between its last bead and the search glyph).
-function M.anchors(edge, W, H)
+-- launcher at its search glyph, notifications clear of the workspace drops (M.note_anchor).
+function M.anchors(edge, W, H, n)
     local L, b = M.letters(edge, W, H), M.stroke(edge, W, H)
     local cx, cy = b.x + b.w / 2, b.y + b.h / 2
+    local note = { M.note_anchor(edge, n or 1, W, H) }
     if edge == "left" then
-        return { cal = { cx, L.clock.y }, qs = { cx, L.glyphs.y + 59 }, launch = { cx, L.search.y }, note = { cx, 600 } }
+        return { cal = { cx, L.clock.y }, qs = { cx, L.glyphs.y + 59 }, launch = { cx, L.search.y }, note = note }
     end
     if edge == "bottom" then
-        return { cal = { L.clock.x, cy }, qs = { L.glyphs.x + 72, cy }, launch = { L.search.x, cy }, note = { b.x + 100, cy } }
+        return { cal = { L.clock.x, cy }, qs = { L.glyphs.x + 72, cy }, launch = { L.search.x, cy }, note = note }
     end
-    return { cal = { L.clock.x, cy }, qs = { L.glyphs.x + 72, cy }, launch = { L.search.x, cy }, note = { 560, cy } }
+    return { cal = { L.clock.x, cy }, qs = { L.glyphs.x + 72, cy }, launch = { L.search.x, cy }, note = note }
+end
+
+-- The notification's anchor with `n` workspaces. On the dock it sits between the last bead and the
+-- search glyph, which stay put whatever the count. On the bar and the rail it waits at its place
+-- (x 560, y 600) until the beads come near, then keeps NOTE_CLEAR px past the last bead: its card
+-- opens after it (M.card's `after`), so the card's near side stays 8 px clear of the last drop
+-- (radius 12, 16 when active, with the 2.5 px paper collar) and the neck (radius 25) clear of the
+-- last bead's swell.
+M.NOTE_CLEAR = 76
+function M.note_anchor(edge, n, W, H)
+    local b = M.stroke(edge, W, H)
+    if edge == "bottom" then return b.x + 100, b.y + b.h / 2 end
+    local x, y = M.bead(edge, math.max(1, n) - 1, math.max(1, n), W, H)
+    if edge == "left" then return b.x + b.w / 2, math.max(600, y + M.NOTE_CLEAR) end
+    return math.max(560, x + M.NOTE_CLEAR), b.y + b.h / 2
 end
 
 -- Hit areas on the stroke, in frame pixels: the clock, the search glyph and the status glyphs (the

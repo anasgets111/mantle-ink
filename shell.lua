@@ -11,6 +11,7 @@
 -- stroke whose drops drip out on demand (drops.lua), one per real workspace (ws.lua).
 local G, Mv = require("lib.geom"), require("lib.moves")
 local Pal = require("lib.palette")
+local Gl = require("lib.glyphs")
 local F = require("feeds")
 local WS = require("ws")
 local D = require("drops")
@@ -36,18 +37,12 @@ if S.edge ~= "top" and S.edge ~= "left" and S.edge ~= "bottom" then S.edge = "to
 if type(S.ink) ~= "string" or not S.ink:match("^#%x%x%x%x%x%x$") then S.ink = Pal.DAY.fill end
 if type(S.gaps) ~= "number" or S.gaps ~= S.gaps or S.gaps < 0 or S.gaps > 64 then S.gaps = 11 end
 
--- Colours by role (lib/palette.lua). Night paper only when forced (`mantle set palette_force
--- '"night"'`), not by the system's dark mode, until letters.lua and popups.lua take theirs from the
--- palette too: they still letter in day paper, which vanishes on night's pale ink.
-local function day_with(fill)
-    if fill == Pal.DAY.fill then return Pal.DAY end
-    local p = {}
-    for k, v in pairs(Pal.DAY) do p[k] = v end
-    p.fill = fill
-    return p
-end
-local pal = state("palette_force", ""):map(function(f) return f == "night" and Pal.NIGHT or day_with(S.ink) end)
-local FILL = pal:map(function(p) return p.fill end)
+-- Colours by role (lib/palette.lua), following the system's dark mode (`mantle set palette_force
+-- '"night"'` or '"day"' overrides it, '""' follows again). The settings' ink is the fill by day
+-- only. A turn fades every colour together over Pal.FADE: the fills and the lettering by their
+-- animate entries, the ink pass and the paper by their shaders' `progress`.
+local pal = Pal.of(S.ink)
+local FILL = Pal.role(pal, "fill")
 
 -- The frame the ink lives in: the first screen, or 1920x1200 while none is known.
 local screen = mantle.screens:get()[1]
@@ -107,11 +102,11 @@ end
 -- The blobs, at rest where the edge puts them. The dock grows with the workspaces, so the rest is a
 -- signal of their count.
 local REST_SIG = WS.n:map(function(n) return Mv.rest(I.edge, { W = W, H = H, n = n }) end)
-local COLOUR = { duration = 1400, easing = "in_out_sine" }
 local EASED = { duration = 500, easing = "in_out_cubic" }
 
+-- The fill fades over Pal.FADE (1400 ms), for a palette turn and for a saved ink alike.
 local function entries(id, extra)
-    return tick:map(function()
+    return computed({ tick, Pal.fade }, function(_, colour)
         local e = {}
         if playing() and MV.keys[id] then
             for k, v in pairs(MV.keys[id]) do e[k] = v end
@@ -119,14 +114,15 @@ local function entries(id, extra)
             e.translate, e.width, e.height = EASED, EASED, EASED
             if id:match("^sw") then e.scale = EASED end
         end
-        if id == "tail" then e.stroke = COLOUR else e.background = COLOUR end
+        if id == "tail" then e.stroke = colour else e.background = colour end
         if extra then extra(e) end
         return e
     end)
 end
 
--- The breath: when a save changes the ink, the swells fill out and settle while the colour turns.
-if I.ink and I.ink ~= S.ink then I.breath, I.breath_t = (I.breath or 0) + 1, now end
+-- The breath: when a save changes the ink, the swells fill out and settle while the colour turns;
+-- under reduced motion the colour only fades.
+if I.ink and I.ink ~= S.ink and not Pal.reduced_motion:get() then I.breath, I.breath_t = (I.breath or 0) + 1, now end
 I.ink = S.ink
 local breathing = I.breath_t ~= nil and (now - I.breath_t) < 2.5
 -- They swell across the stroke; along it only the inner two grow, a little, so the stroke's ends
@@ -232,7 +228,7 @@ pop:on_change(function(cur)
 end)
 local AN = G.anchors(REST_EDGE, W, H)
 local CAL = G.card(REST_EDGE, AN.cal[1], AN.cal[2], P.CAL_W, P.CAL_H, W, H)
-for _, node in ipairs(P.bloom("cal", CAL, cal.open, S.ink, I.seen)) do blobs[#blobs + 1] = node end
+for _, node in ipairs(P.bloom("cal", CAL, cal.open, FILL, I.seen)) do blobs[#blobs + 1] = node end
 local cal_letters, cal_hits, cal_key = P.calendar(CAL, cal)
 
 -- The launcher: from its search glyph on the stroke, or `mantle toggle pop launch` from a keybind.
@@ -242,17 +238,23 @@ local lc = {
     launch = function(e) F.launch(e); pop:set("") end,
 }
 local LAUNCH = G.card(REST_EDGE, AN.launch[1], AN.launch[2], P.LAUNCH_W, P.LAUNCH_H, W, H)
-for _, node in ipairs(P.bloom("launch", LAUNCH, lc.open, S.ink, I.seen)) do blobs[#blobs + 1] = node end
+for _, node in ipairs(P.bloom("launch", LAUNCH, lc.open, FILL, I.seen)) do blobs[#blobs + 1] = node end
 local launch_letters, launch_hits, launch_key, launch_reset = P.launcher(LAUNCH, lc)
 pop:on_change(function(cur) if cur == "launch" then launch_reset() end end)
 
+-- The status glyphs' states (lib/glyphs.lua), for the stroke and quick settings. `beat` replays
+-- the battery's run-dry shiver at 5 % and under, every 4 s, unless the system asks for reduced
+-- motion; nothing reads it otherwise.
+local STATUS = Gl.live()
+STATUS.beat = computed({ mantle.clock, Pal.reduced_motion }, function(c, r) return r and 0 or math.floor(c.time / 4) end, 0)
+
 -- Quick settings, from the status glyphs.
 local qs = {
-    open = pop:map(function(p) return p == "qs" end), volume = F.volume, net = F.net, net_name = F.net_name, battery = F.battery,
-    set_volume = F.set_volume, quiet = state("quiet", false), press = press, ink = S.ink,
+    open = pop:map(function(p) return p == "qs" end), volume = F.volume, net_name = F.net_name, battery = F.battery,
+    status = STATUS, set_volume = F.set_volume, quiet = state("quiet", false), press = press, fill = FILL,
 }
 local QS = G.card(REST_EDGE, AN.qs[1], AN.qs[2], P.QS_W, P.QS_H, W, H, 0.8)
-for _, node in ipairs(P.bloom("qs", QS, qs.open, S.ink, I.seen)) do blobs[#blobs + 1] = node end
+for _, node in ipairs(P.bloom("qs", QS, qs.open, FILL, I.seen)) do blobs[#blobs + 1] = node end
 local qs_letters, qs_hits, qs_key = P.qs(QS, qs)
 
 -- The notification keeps its last text while it dries back.
@@ -278,21 +280,30 @@ F.live_note:on_change(function(n)
 end)
 -- Quiet hours dry the notification on screen and hold back new ones.
 qs.quiet:on_change(function(q) if q then note:set("") end end)
-local NOTE = G.card(REST_EDGE, AN.note[1], AN.note[2], P.NOTE_W, P.NOTE_H, W, H, 0.55)
-NOTE.drip = true
-for _, node in ipairs(P.bloom("note", NOTE, nt.open, S.ink, I.seen)) do blobs[#blobs + 1] = node end
+-- The notification's card hangs clear of the beads, so it moves with their count (geom.lua's
+-- note_anchor); it opens after its anchor along the stroke.
+local NOTE = WS.n:map(function(n)
+    local ax, ay = G.note_anchor(REST_EDGE, n, W, H)
+    local c = G.card(REST_EDGE, ax, ay, P.NOTE_W, P.NOTE_H, W, H, 0.55, true)
+    c.drip = true
+    return c
+end)
+for _, node in ipairs(P.bloom("note", NOTE, nt.open, FILL, I.seen)) do blobs[#blobs + 1] = node end
 local note_letters, note_hit = P.note(NOTE, nt)
 
+-- The ink pass: both days' params, blended by `progress`, which fades with the fills (rigs/night:
+-- params snap, `progress` tweens in step).
 local ink = rect {
     id = "ink",
     width = W, height = H, hittable = false,
-    effect = { shader = { source = mantle.config_dir .. "/shaders/ink.frag", params = pal:map(function(p) return p.ink end) } },
+    effect = { shader = { source = mantle.config_dir .. "/shaders/ink.frag", params = Pal.ink_params(), progress = Pal.progress } },
+    animate = { effect = Pal.fade },
     children = { rect { id = "goo", width = W, height = H, effect = { blur = BLUR }, children = blobs } },
 }
 -- The collar under it: the dripped drops 2.5 px fatter in paper, the same pass with no lift and no
 -- halo, so a drop over a dark window keeps its edge (rigs/drops). Its layer is reused while the
--- drops stay put.
-local COLLAR_PARAMS = { thr = 0.5, lift = { 0, 0, 0 }, body = { 0.62, 0.96 }, halo = { 0, 0, 0, 0 }, grain = 0.04 }
+-- drops stay put. Its params are the same by day and night; its colour is the paper's fill.
+local COLLAR_PARAMS = Pal.ink_params({ lift = { 0, 0, 0 }, halo = { 0, 0, 0, 0 }, grain = 0.04 })
 local paper_collar = rect {
     id = "collar",
     width = W, height = H, hittable = false,
@@ -312,8 +323,9 @@ local letters = {}
 do
     local L = G.letters("top", W, H)
     fx.title_x = WS.n:map(function(n) return G.after_beads("top", n, W, H) end)
-    fx.title_w = math.min(900, L.search.x - 40 - G.after_beads("top", G.MAX, W, H))
+    fx.title_w = WS.n:map(function(n) return math.max(0, math.min(900, L.search.x - 40 - G.after_beads("top", n, W, H))) end)
 end
+fx.status = STATUS
 for _, e in ipairs({ "top", "left", "bottom" }) do
     local shown = (I.edge == e)
     local delay = (shown and playing()) and math.max(0, (MV.def.letters_in - elapsed) * 1000) or 0
@@ -365,8 +377,11 @@ action("world", function()
         ws[#ws + 1] = string.format("%s:%d:%s%s%s%s", e.k, e.slot, e.pop and "p" or "-", e.urg and "u" or "-",
             e.act and "a" or "-", e.phase == "out" and "x" or "")
     end
+    local a = mantle.appearance:get()
     return { edge = S.edge, ink = S.ink, gaps = S.gaps, on_screen = I.edge, moving = playing(), gen = I.gen,
         n = WS.n:get(), active = WS.active:get(), ws = ws, beads = live:get(), drops = out:get(), by_ptr = by_ptr:get(),
+        night = Pal.night:get(), reduced = Pal.reduced_motion:get(), turning = Pal.turning:get(),
+        scheme = a and a.color_scheme or nil, note_at = NOTE:get() and { NOTE:get().x, NOTE:get().y } or nil,
         zones = { top = Z.top:get(), left = Z.left:get(), bottom = Z.bottom:get(), right = Z.right:get() },
         error = load_err, rescue = (r and r.is_rescue) and (r.error_log or "rescue") or nil }
 end)
@@ -404,7 +419,7 @@ local paper = panel {
     child = shader {
         width = W, height = H,
         source = mantle.config_dir .. "/shaders/paper.frag",
-        params = pal:map(function(p) return { paper = Pal.rgb(p.paper), grain = p.grain, fibre = p.fibre, vignette = 0.09 } end),
+        params = Pal.paper_params(), progress = Pal.progress, animate = { progress = Pal.fade },
     },
 }
 

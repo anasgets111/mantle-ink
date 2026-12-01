@@ -15,11 +15,14 @@
 -- keyframes: the old edge's layer, matched by id to the one at rest, folds into the stroke as the
 -- move starts, and the new edge's blooms once the stroke has arrived.
 local G = require("lib.geom")
+local Pal = require("lib.palette")
 local WS = require("ws")
 local M = {}
 
 local MOVE = { duration = 420, easing = "in_out_cubic" } -- a bead sliding to a new slot
-local COLOUR = { duration = 360, easing = "in_out_sine" }
+-- A bead turning urgent or a mark filling takes 360 ms; a palette turn takes the stroke's fade, so
+-- the beads turn with the stroke.
+local COLOUR = Pal.entry({ duration = 360, easing = "in_out_sine" })
 local HIDE = 0.01 -- a bead's scale while folded: under the blur it leaves nothing
 
 -- A bead's bloom out of the stroke (staggered along it), its leave, and its fold for a move.
@@ -127,8 +130,8 @@ function M.ink(edge, o)
             return last
         end),
         scale = computed({ act, live }, function(a, l) return (a and l) and 1 or HIDE end),
-        animate = live:map(function(l)
-            return { translate = MOVE, background = COLOUR, scale = l and bloom(0) or DEPART }
+        animate = computed({ live, COLOUR }, function(l, colour)
+            return { translate = MOVE, background = colour, scale = l and bloom(0) or DEPART }
         end),
     }
     return rect { id = "beads-" .. edge, width = W, height = H, visible = o.visible, children = { beads, swell } }
@@ -160,7 +163,7 @@ local function mark(d, filled, big, pen, clear)
         width = d, height = d, translate = { x = -d / 2, y = -d / 2 }, radius = 8192,
         background = filled and pen or clear,
         border_width = filled and 0 or (big and 2 or 1.6), border_color = pen,
-        animate = { width = MOVE, height = MOVE, translate = MOVE, background = COLOUR },
+        animate = { width = MOVE, height = MOVE, translate = MOVE, background = COLOUR, border_color = COLOUR },
     }
 end
 function M.marks(edge, o)
@@ -202,7 +205,8 @@ end
 
 -- Hit areas for `edge` at rest, as direct siblings of the stage's catcher (shell.lua): the band that
 -- brings the drops out, one per bead, one per dripped drop. A fixed pool by slot, so hover names
--- stay put; transparent. Returns the nodes and every hover signal among them.
+-- stay put, with a slot for every bead the edge can show (G.slots); transparent. Returns the nodes
+-- and every hover signal among them.
 -- o: { W, H, gap (niri's), live, out (signals), by_ptr (signal: the pointer brought them out) }
 local function rect_props(r)
     return {
@@ -221,18 +225,22 @@ function M.hits(edge, o)
     local band = rect_props(WS.n:map(function(n) return G.band(edge, n, o.gap, W, H) end))
     band.hover, band.visible, band.on_wheel = bh, o.live, step
     hits[#hits + 1] = rect(band)
+    -- Entry j of the pool serves slot j, except on the dock: it grows to the left, so past
+    -- G.slots its first beads leave the screen and entry j serves the j-th bead from its right end.
+    local function slot_of(j, n) return edge == "bottom" and (n - 1 - j) or j end
     local function pool(name, rect_of, gate)
-        for i = 0, G.MAX - 1 do
-            local h = hover(name .. i)
+        for j = 0, G.slots(edge, W, H) - 1 do
+            local h = hover(name .. j)
             near[#near + 1] = h
-            local r = WS.shown:map(function(s)
-                local e = WS.at_slot(s, i)
+            local r = computed({ WS.shown, WS.n }, function(s, n)
+                local i = slot_of(j, n or 0)
+                local e = (s and i >= 0) and WS.at_slot(s, i) or nil
                 return e and rect_of(i, e) or false
             end)
             local n = rect_props(r)
             n.hover = h
             n.visible = computed({ r, gate }, function(v, g) return v ~= false and g end)
-            n.on_click = function() WS.focus(WS.at_slot(WS.shown:get() or {}, i)) end
+            n.on_click = function() WS.focus(WS.at_slot(WS.shown:get() or {}, slot_of(j, WS.n:get() or 0))) end
             n.on_wheel = step
             hits[#hits + 1] = rect(n)
         end
@@ -246,9 +254,9 @@ function M.hits(edge, o)
 end
 
 -- When the drops come out: while the pointer is on the band, a bead or a dripped drop (folding
--- 450 ms after it leaves them all), and for 1300 ms after a workspace switch. `drops_out` and
--- `by_ptr` are named states. A reload keeps them but drops pending timers, so drops left out fold
--- again from here.
+-- 450 ms after it leaves them all), and for 1300 ms after a workspace switch unless the system asks
+-- for reduced motion. `drops_out` and `by_ptr` are named states. A reload keeps them but drops
+-- pending timers, so drops left out fold again from here.
 M.LINGER_MS, M.SWITCH_MS = 450, 1300
 function M.triggers(near_sigs, drops_out, by_ptr)
     local near = computed(near_sigs, function(...)
@@ -274,7 +282,7 @@ function M.triggers(near_sigs, drops_out, by_ptr)
     end)
     local prev = WS.active_key:get()
     WS.active_key:on_change(function(k)
-        if k ~= "" and prev ~= "" and k ~= prev then
+        if k ~= "" and prev ~= "" and k ~= prev and not Pal.reduced_motion:get() then
             drops_out:set(true)
             fold_later(M.SWITCH_MS)
         end

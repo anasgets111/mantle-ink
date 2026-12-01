@@ -7,9 +7,15 @@
 -- run when a property's list changes from the last pass, so flipping between the open and the
 -- close list replays each, while a reload that rebuilds the same list continues the run on screen.
 local Mv = require("lib.moves")
+local Pal = require("lib.palette")
+local Gl = require("lib.glyphs")
 local Lt = require("letters")
 local P = {}
-local PAPER = Lt.PAPER
+-- Colours by role (lib/palette.lua): the lettering is the pen, knocked out of the ink, as on the
+-- stroke. A closed popup is invisible, so its colours fade on the plain entry (COLOUR) even at
+-- start.
+local PEN = Lt.PEN
+local function pen(alpha) return Pal.role(Lt.pal, "pen", alpha) end
 
 local function clamp(v, a, b) return math.max(a or 0, math.min(b or 1, v)) end
 local function lerp(a, b, p) return a + (b - a) * p end
@@ -25,7 +31,7 @@ local INK_WAIT = 0.04
 -- Milliseconds: when the lettering lands after the ink starts, and how long it fades in and out.
 P.LETTERS_IN, P.NOTE_IN = 440, 700
 P.FADE_IN, P.FADE_OUT = 200, 90
-local COLOUR = { duration = 1400, easing = "in_out_sine" }
+local COLOUR = Pal.FADE
 local IDS = { "web", "neck", "body", "sw1", "sw2", "sw3", "sw4" }
 P.RADIUS = 36
 local R0 = 32 -- the drop a card spreads from
@@ -134,28 +140,50 @@ local function keys(c)
     return cache[key]
 end
 
--- The popup's ink, for the goo group. `is_open` is a boolean signal. `seen` is a table that lives
--- as long as the edge does: a popup carries no keyframes until it has opened at this edge, or an
--- edge change, which recompiles every card, would replay each closed popup's dry-back at its new
--- anchor.
+local function is_sig(x) return type(x) == "userdata" end
+
+-- One card's open and closed blob props, compiled once per card.
+local props_cache = {}
+local function card_props(c)
+    local key = string.format("%g,%g,%g,%g,%g,%g,%s", c.x, c.y, c.w, c.h, c.ax, c.ay, tostring(c.drip))
+    if not props_cache[key] then
+        local plan = c.drip and drip_plan or bloom_plan
+        local on, off = shape(c, plan(c.drip and P.DRIP_SPREAD or P.SPREAD)), shape(c, plan(0))
+        local o = { key = key }
+        for _, id in ipairs(IDS) do o[id] = { on = Mv.props(on[id]), off = Mv.props(off[id]) } end
+        props_cache[key] = o
+    end
+    return props_cache[key]
+end
+
+-- The popup's ink, for the goo group. `c` is the card, or a signal of one (the notification's
+-- anchor moves with the workspace count). `is_open` is a boolean signal, `colour` the fill (a
+-- signal). `seen` is a table that lives as long as the edge does: a popup carries no keyframes
+-- until it has opened at this edge and anchor, or an edge change, which recompiles every card,
+-- would replay each closed popup's dry-back at its new anchor. A card that moves while open opens
+-- again where it now hangs; one that moves while closed just moves.
 function P.bloom(name, c, is_open, colour, seen)
-    local k = keys(c)
-    local plan = c.drip and drip_plan or bloom_plan
-    local on, off = shape(c, plan(c.drip and P.DRIP_SPREAD or P.SPREAD)), shape(c, plan(0))
+    local card = is_sig(c) and c or is_open:map(function() return c end)
+    -- Compiled now, while the shell evaluates, so the first open doesn't pay for it (3 ms).
+    keys(card:get())
+    local both = computed({ is_open, card }, function(o, cd) return { o = o, c = cd, p = card_props(cd) } end)
     local nodes = {}
     for _, id in ipairs(IDS) do
-        local po, pc = Mv.props(on[id]), Mv.props(off[id])
-        local function pick(prop) return is_open:map(function(o) return o and po[prop] or pc[prop] end) end
+        local function pick(prop)
+            return both:map(function(b) local q = b.p[id]; return (b.o and q.on or q.off)[prop] end)
+        end
         nodes[#nodes + 1] = rect {
             id = "ink-" .. name .. "-" .. id,
             width = pick("width"), height = pick("height"), translate = pick("translate"),
-            scale = po.scale and pick("scale") or nil, origin = { x = 0.5, y = 0.5 },
+            scale = card_props(card:get())[id].on.scale and pick("scale") or nil, origin = { x = 0.5, y = 0.5 },
             radius = (id == "body" and pick("radius")) or (id == "web" and 0) or 8192,
             background = colour,
-            animate = is_open:map(function(o)
-                if o then seen[name] = true end
-                if not seen[name] then return { background = COLOUR } end
-                local e = copy((o and k.open or k.close)[id])
+            animate = both:map(function(b)
+                local at = name .. "@" .. b.p.key
+                if b.o then seen[at] = true end
+                if not seen[at] then return { background = COLOUR } end
+                local k = keys(b.c)
+                local e = copy((b.o and k.open or k.close)[id])
                 e.background = COLOUR
                 return e
             end),
@@ -180,7 +208,7 @@ function P.letters(is_open, kids, delay, extra)
 end
 
 -- Text whose capitals and figures are centred on y, starting at x (or centred on it, or ending
--- at it): its line box is centred in a fixed box and dropped by letters.lua's OPTICAL.
+-- at it): its line box is centred in a fixed box and dropped by letters.lua's OPTICAL. In the pen.
 function P.label(content, x, y, size, opts)
     opts = opts or {}
     local w, h = opts.width or 300, size * 1.5
@@ -189,7 +217,8 @@ function P.label(content, x, y, size, opts)
     return rect {
         width = w, height = h, translate = { x = left, y = y - h / 2 }, opacity = opts.opacity or 1,
         children = { text { content = content, font = Lt.SERIF, italic = opts.italic or false, font_size = size,
-            letter_spacing = opts.spacing or 0, foreground = PAPER, width = w, text_align = align, align_v = "center",
+            letter_spacing = opts.spacing or 0, foreground = PEN, animate = { foreground = COLOUR }, width = w,
+            text_align = align, align_v = "center",
             translate = { x = 0, y = size * Lt.OPTICAL } } },
     }
 end
@@ -276,7 +305,8 @@ function P.calendar(c, S)
     }
     -- The year stays put while the page turns; it sits on the month's baseline.
     local kids = {
-        rect { width = 408, height = 1.4, background = PAPER, opacity = 0.22, translate = { x = x0 + 36, y = y0 + 146 } },
+        rect { width = 408, height = 1.4, background = PEN, opacity = 0.22, translate = { x = x0 + 36, y = y0 + 146 },
+            animate = { background = COLOUR } },
         P.label(view:map(function(v) return tostring(v.y) end), x0 + 368, y0 + 70, 20,
             { align = "end", width = 120, opacity = 0.6, spacing = 1.2 }),
     }
@@ -289,8 +319,8 @@ function P.calendar(c, S)
             scale = S.press:map(function(pr) return pr == a.name and 0.84 or 1 end),
             opacity = computed({ hov, S.press }, function(h, pr) return pr == a.name and 1 or (h and 0.95 or 0.6) end),
             animate = { scale = { duration = 90, easing = "out_quad" }, opacity = { duration = 120, easing = "out_quad" } },
-            children = { path { width = 36, height = 40, commands = a.cmds, stroke = PAPER, stroke_width = 2.3,
-                stroke_cap = "round", stroke_join = "round" } },
+            children = { path { width = 36, height = 40, commands = a.cmds, stroke = PEN, stroke_width = 2.3,
+                stroke_cap = "round", stroke_join = "round", animate = { stroke = COLOUR } } },
         }
     end
     for i, d in ipairs({ "S", "M", "T", "W", "T", "F", "S" }) do
@@ -313,8 +343,8 @@ function P.calendar(c, S)
             scale = S.press:map(function(pr) return pr == "day" .. k and 0.9 or 1 end), origin = { x = 0.5, y = 0.5 },
             animate = { scale = { duration = 90, easing = "out_quad" } },
             children = {
-                rect { width = 36, height = 36, radius = 18, background = PAPER, translate = { x = 4, y = -1 },
-                    opacity = wash, animate = { opacity = { duration = 120, easing = "out_quad" } } },
+                rect { width = 36, height = 36, radius = 18, background = PEN, translate = { x = 4, y = -1 },
+                    opacity = wash, animate = { opacity = { duration = 120, easing = "out_quad" }, background = COLOUR } },
                 P.label(view:map(function(v) local n = day_of(v, k); return n and tostring(n) or "" end), 22, 17, 21.6,
                     { align = "center", width = 44, opacity = weekend(k) }),
             },
@@ -331,9 +361,10 @@ function P.calendar(c, S)
         local lift = sfo == v.off and sf ~= v.today and from_row ~= row
         return { at = at, shown = true, from = lift and from or nil }
     end)
-    local GLIDE = { translate = { duration = 150, easing = "out_cubic" }, opacity = { duration = 120, easing = "out_quad" } }
+    local GLIDE = { translate = { duration = 150, easing = "out_cubic" }, opacity = { duration = 120, easing = "out_quad" },
+        background = COLOUR }
     month_kids[#month_kids + 1] = rect {
-        width = 22, height = 2.6, radius = 1.3, background = PAPER,
+        width = 22, height = 2.6, radius = 1.3, background = PEN,
         translate = bar:map(function(b) return b.at end), opacity = bar:map(function(b) return b.shown and 0.9 or 0 end),
         animate = bar:map(function(b)
             if not b.from then return GLIDE end
@@ -341,12 +372,13 @@ function P.calendar(c, S)
                 translate = { keyframes = { b.from, { value = b.from, duration = 70 }, { value = b.at, duration = 1 } }, duration = 70 },
                 opacity = { keyframes = { 0.9, { value = 0, duration = 70, easing = "out_quad" }, { value = 0.9, duration = 150, easing = "out_quad" } },
                     duration = 150 },
+                background = COLOUR,
             }
         end),
     }
     -- Today's ring, drawn by hand as the ink settles, and again on coming back to this month.
     month_kids[#month_kids + 1] = path {
-        width = x0 + c.w, height = y0 + c.h, stroke = PAPER, stroke_width = 2.6, stroke_cap = "round", stroke_join = "round",
+        width = x0 + c.w, height = y0 + c.h, stroke = PEN, stroke_width = 2.6, stroke_cap = "round", stroke_join = "round",
         commands = view:map(function(v)
             if not v.today then return ring_commands(-200, -200) end
             local k = v.today + v.col - 1
@@ -354,8 +386,8 @@ function P.calendar(c, S)
         end),
         trim_end = 1,
         animate = computed({ S.open, view, S.nav }, function(o, v, nav)
-            if not o or not v.today then return {} end
-            return { trim_end = { keyframes = { 0, { value = 0, duration = nav == 0 and 600 or 200 },
+            if not o or not v.today then return { stroke = COLOUR } end
+            return { stroke = COLOUR, trim_end = { keyframes = { 0, { value = 0, duration = nav == 0 and 600 or 200 },
                 { value = 1, duration = 380, easing = "out_quad" } }, duration = 380, run = nav } }
         end),
     }
@@ -371,7 +403,8 @@ function P.calendar(c, S)
             col_x(k % 7), row_y(k // 7) - 1, 21.6, { align = "center", width = 44, opacity = weekend(k) })
     end
     ghost[#ghost + 1] = path {
-        width = x0 + c.w, height = y0 + c.h, stroke = PAPER, stroke_width = 2.6, stroke_cap = "round", stroke_join = "round",
+        width = x0 + c.w, height = y0 + c.h, stroke = PEN, stroke_width = 2.6, stroke_cap = "round", stroke_join = "round",
+        animate = { stroke = COLOUR },
         commands = was:map(function(v)
             if not v.today then return ring_commands(-200, -200) end
             local k = v.today + v.col - 1
@@ -484,33 +517,37 @@ end
 
 P.NOTE_W, P.NOTE_H = 480, 130
 
--- `S`: open (boolean signal), title and line (signals), hover (its hover signal), press (state),
--- dismiss (function). Returns the lettering and the hit area.
+-- `c` is the card, or a signal of one (its anchor moves with the workspace count). `S`: open
+-- (boolean signal), title and line (signals), hover (its hover signal), press (state), dismiss
+-- (function). Returns the lettering and the hit area.
 function P.note(c, S)
-    local w, h = c.w, c.h
+    local w, h = P.NOTE_W, P.NOTE_H
+    local at = is_sig(c) and c:map(function(cd) return { x = cd.x, y = cd.y } end) or { x = c.x, y = c.y }
     local cx, cy = 58, h / 2
     local kids = {
-        path { width = w, height = h, stroke = PAPER, stroke_width = 2.4,
+        path { width = w, height = h, stroke = PEN, stroke_width = 2.4, animate = { stroke = COLOUR },
             commands = { { op = "A", points = { cx, cy, 20.4, 0, 360 } } } },
-        path { width = w, height = h, stroke = PAPER, stroke_width = 2.8, stroke_cap = "round", stroke_join = "round",
+        path { width = w, height = h, stroke = PEN, stroke_width = 2.8, stroke_cap = "round", stroke_join = "round",
+            animate = { stroke = COLOUR },
             commands = { { op = "M", points = { cx - 9, cy + 1 } }, { op = "L", points = { cx - 3, cy + 7.5 } },
                 { op = "L", points = { cx + 10, cy - 7 } } } },
         -- The two lines' capitals span 36 to 93 px: centred on the check.
         P.label(S.title, 100, 46, 30, { italic = true, width = w - 150 }),
         P.label(S.line, 100, 86, 19, { opacity = 0.7, width = w - 150 }),
         -- The close mark shows with the text, and brightens under the pointer.
-        path { width = w, height = h, stroke = PAPER, stroke_width = 2, stroke_cap = "round",
-            opacity = S.hover:map(function(o) return o and 0.95 or 0.45 end), animate = { opacity = { duration = 140, easing = "out_quad" } },
+        path { width = w, height = h, stroke = PEN, stroke_width = 2, stroke_cap = "round",
+            opacity = S.hover:map(function(o) return o and 0.95 or 0.45 end),
+            animate = { opacity = { duration = 140, easing = "out_quad" }, stroke = COLOUR },
             commands = { { op = "M", points = { w - 42, 26 } }, { op = "L", points = { w - 30, 38 } },
                 { op = "M", points = { w - 30, 26 } }, { op = "L", points = { w - 42, 38 } } } },
     }
     local card = rect {
-        width = w, height = h, translate = { x = c.x, y = c.y }, origin = { x = 0.5, y = 0.5 },
+        width = w, height = h, translate = at, origin = { x = 0.5, y = 0.5 },
         scale = S.press:map(function(p) return p == "note" and 0.97 or 1 end), animate = { scale = { duration = 90, easing = "out_quad" } },
         children = kids,
     }
     local hit = rect {
-        width = w, height = h, translate = { x = c.x, y = c.y }, visible = S.open, hover = S.hover,
+        width = w, height = h, translate = at, visible = S.open, hover = S.hover,
         on_press = function() S.press:set("note") end,
         on_hover = function(inside) if not inside and S.press:get() == "note" then S.press:set("") end end,
         on_click = function() S.press:set(""); S.dismiss() end,
@@ -565,14 +602,21 @@ function P.launcher(c, S)
     -- closed by then, so the cleared query never lights the list while it dries, and the field's
     -- placeholder shows the query in full paper until the card is gone.)
     local function reset() field:set_text(""); S.query:set(""); S.sel:set(1) end
+    local PLACEHOLDER = Pal.entry()
 
     local kids = {
         textfield {
             id = "launch-field", focus_target = field, width = c.w - 92, height = 46, translate = { x = x0 + 46, y = y0 + 25 },
-            font = Lt.SERIF, italic = true, font_size = 31, foreground = PAPER,
+            font = Lt.SERIF, italic = true, font_size = 31, foreground = PEN,
+            -- The placeholder fades with the palette but snaps between its open and closed alpha
+            -- (rigs/night/field: `placeholder_color` tweens, though the docs' table leaves it out).
+            animate = computed({ PLACEHOLDER }, function(e) return { foreground = COLOUR, placeholder_color = e } end),
             placeholder = computed({ S.open, S.query }, function(o, q) return o and "open…" or q end),
-            placeholder_color = S.open:map(function(o) return o and "#f3eee366" or PAPER end),
-            caret = { color = PAPER, width = 2 }, selection = { background = "#f3eee340" },
+            placeholder_color = computed({ S.open, Lt.pal }, function(o, p) return o and p.pen .. "66" or p.pen end),
+            -- The engine tweens neither of these, so they turn half way through the fade (Pal.mid),
+            -- where the card and the pen meet.
+            caret = Pal.mid:map(function(p) return { color = p.pen, width = 2 } end),
+            selection = Pal.mid:map(function(p) return { background = p.pen .. "40" } end),
             autofocus = true, disabled = S.open:map(function(o) return not o end), escape = "pass",
             accessible_name = "Search",
             on_change = function(t) if S.open:get() then S.query:set(t); S.sel:set(1) end end,
@@ -583,7 +627,8 @@ function P.launcher(c, S)
                 return false
             end,
         },
-        rect { width = c.w - 80, height = 1.4, background = PAPER, opacity = 0.22, translate = { x = x0 + 40, y = y0 + 92 } },
+        rect { width = c.w - 80, height = 1.4, background = PEN, opacity = 0.22, translate = { x = x0 + 40, y = y0 + 92 },
+            animate = { background = COLOUR } },
     }
     local hits = {
         rect { width = c.w, height = c.h, translate = { x = x0, y = y0 }, visible = S.open, on_click = function() end,
@@ -604,8 +649,9 @@ function P.launcher(c, S)
             width = c.w, height = 50, translate = { x = x0, y = row_y(i) - 25 }, origin = { x = 0.5, y = 0.5 },
             scale = S.press:map(function(p) return p == name and 0.97 or 1 end), animate = { scale = { duration = 90, easing = "out_quad" } },
             children = {
-                rect { width = 8, height = 8, radius = 4, background = PAPER, translate = { x = 32, y = 21 },
-                    opacity = look:map(function(l) return l.dot end), animate = { opacity = { duration = 120, easing = "out_quad" } } },
+                rect { width = 8, height = 8, radius = 4, background = PEN, translate = { x = 32, y = 21 },
+                    opacity = look:map(function(l) return l.dot end),
+                    animate = { opacity = { duration = 120, easing = "out_quad" }, background = COLOUR } },
                 rect { width = c.w, height = 50, opacity = look:map(function(l) return l.text end),
                     animate = { opacity = { duration = 120, easing = "out_quad" } },
                     children = {
@@ -648,8 +694,9 @@ local TEARDROP = { { op = "M", points = { 58, 0 } }, { op = "C", points = { 66, 
     { op = "C", points = { 116, 170, 90, 196, 58, 196 } }, { op = "C", points = { 26, 196, 0, 170, 0, 138 } },
     { op = "C", points = { 0, 86, 50, 30, 58, 0 } }, { op = "Z", points = {} } }
 
--- `S`: open, volume, net, net_name, battery (signals), set_volume (function), quiet and press
--- (states), ink (the ink colour). Returns the lettering, the hit areas and the key handler.
+-- `S`: open, volume, net_name, battery (signals), status (the glyphs' states, Gl.live()),
+-- set_volume (function), quiet and press (states), fill (the ink's fill, a signal). Returns the
+-- lettering, the hit areas and the key handler.
 function P.qs(c, S)
     local w, h = c.w, c.h
     local r = DROP.d / 2
@@ -662,37 +709,43 @@ function P.qs(c, S)
     local drop = rect {
         width = DROP.d, height = DROP.h, translate = { x = DROP.cx - r, y = top }, origin = { x = 0.5, y = 0.6 },
         scale = computed({ hov_drop, S.press }, function(hv, p) return p == "drop" and 0.97 or (hv and 1.03 or 1) end),
-        animate = { scale = { duration = 120, easing = "out_quad" } },
-        shape = { commands = TEARDROP }, clip = "rounded", border_width = 1.4, border_color = "#f3eee399",
+        shape = { commands = TEARDROP }, clip = "rounded", border_width = 1.4, border_color = pen("99"),
+        animate = { scale = { duration = 120, easing = "out_quad" }, border_color = COLOUR },
         children = {
-            rect { width = DROP.d, background = PAPER, animate = { height = level },
+            rect { width = DROP.d, background = PEN, animate = { height = level, background = COLOUR },
                 height = S.volume:map(function(v) return DROP.h * (1 - v) + 0.5 end) },
-            rect { width = DROP.d, background = S.ink, animate = { height = level, translate = level, background = COLOUR },
+            rect { width = DROP.d, background = S.fill, animate = { height = level, translate = level, background = COLOUR },
                 height = S.volume:map(function(v) return DROP.h * v end),
                 translate = S.volume:map(function(v) return { x = 0, y = DROP.h * (1 - v) } end) },
         },
     }
     local pct = S.volume:map(function(v) return string.format("%d %%", math.floor(v * 100 + 0.5)) end)
     local quiet_on = S.quiet:map(function(q) return q end)
+    -- The switch's colours change when it flips (160 ms; the knob snaps) and when the palette turns.
+    local SWITCH, KNOB = Pal.entry({ duration = 160, easing = "out_quad" }), Pal.entry()
     local kids = {
         drop,
         P.label(pct, DROP.cx, DROP.cy + r + 32, 22, { align = "center", width = 120, spacing = 0.6 }),
         P.label("Settings", 180, 62, 30, { italic = true, width = 200 }), -- the drop is the volume
-        rect { width = w - 216, height = 1.4, background = PAPER, opacity = 0.22, translate = { x = 180, y = 96 } },
-        rect { width = 40, height = 30, translate = { x = 180, y = 121 }, children = { Lt.wifi(S.net) } },
+        rect { width = w - 216, height = 1.4, background = PEN, opacity = 0.22, translate = { x = 180, y = 96 },
+            animate = { background = COLOUR } },
+        -- The stroke's own glyphs (lib/glyphs.lua), on the card.
+        rect { width = 40, height = 30, translate = { x = 180, y = 121 },
+            children = { Gl.network(S.status.network, Lt.pal, { fade = Lt.GLYPH_FADE }) } },
         P.label(S.net_name, 230, 136, 22, { width = 150 }),
-        rect { width = 40, height = 30, translate = { x = 180, y = 169 }, children = { Lt.battery(S.battery) } },
+        rect { width = 40, height = 30, translate = { x = 180, y = 169 },
+            children = { Gl.battery(S.status.battery, Lt.pal, { fade = Lt.GLYPH_FADE }) } },
         P.label(S.battery:map(function(b) return string.format("%d %%", math.floor(b * 100 + 0.5)) end), 230, 184, 22, { width = 150 }),
         P.label("Quiet hours", 180, 240, 22, { width = 140, opacity = 0.9 }),
         -- The switch: a paper outline, its knob slides and fills when on.
-        rect { width = 46, height = 26, radius = 13, border_width = 2, border_color = PAPER, translate = { x = 320, y = 227 },
+        rect { width = 46, height = 26, radius = 13, border_width = 2, border_color = PEN, translate = { x = 320, y = 227 },
             scale = computed({ hov_quiet, S.press }, function(hv, p) return p == "quiet" and 0.94 or (hv and 1.06 or 1) end),
             origin = { x = 0.5, y = 0.5 },
-            animate = { scale = { duration = 120, easing = "out_quad" }, background = { duration = 160, easing = "out_quad" } },
-            background = quiet_on:map(function(q) return q and PAPER or "#f3eee300" end),
+            animate = { scale = { duration = 120, easing = "out_quad" }, background = SWITCH, border_color = COLOUR },
+            background = computed({ quiet_on, Lt.pal }, function(q, p) return q and p.pen or p.pen .. "00" end),
             children = { rect { width = 16, height = 16, radius = 8, translate = quiet_on:map(function(q) return { x = q and 25 or 5, y = 5 } end),
-                background = quiet_on:map(function(q) return q and S.ink or PAPER end),
-                animate = { translate = { duration = 180, easing = "out_back" } } } } },
+                background = computed({ quiet_on, S.fill, PEN }, function(q, f, pn) return q and f or pn end),
+                animate = { translate = { duration = 180, easing = "out_back" }, background = KNOB } } } },
     }
     local function wheel(_, steps) nudge(steps > 0 and 0.05 or -0.05) end
     local hits = {
