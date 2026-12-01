@@ -8,10 +8,10 @@ out until the owner asks for it.
 | Feature | Picked |
 | --- | --- |
 | Edges | All three: top, the left rail, the bottom dock, with the moves between them |
-| Workspaces | One drop per real workspace, with states (has windows, urgent). The drops must stop taking window space |
+| Workspaces | Beads only for workspaces with windows, the active one and urgent ones (model B, 2026-12-01), plus a ⊕ to the lowest-numbered empty workspace. Pointing at the beads unfolds every workspace, named, to click any; the wheel steps through all. A bead's drop shows its windows' apps: click to focus, drag onto another bead or the ⊕ to move the window |
 | Screens | One screen; a setting chooses which |
-| Apps | Pinned and running apps, on the stroke at any edge |
-| Tray | Icons turned into one ink; their menus as ink popups |
+| Apps | Not on the stroke (2026-12-01): running apps show in their workspace's drop; the launcher launches |
+| Tray | One mark on the stroke (vermilion when an item asks for attention) opening a card of the items, their menus as ink popups (2026-12-01) |
 | Keyboard | Layout and Caps Lock |
 | Privacy | Marks while the camera, microphone or screen sharing is in use |
 | Updates | A count, a card listing them, install from the card |
