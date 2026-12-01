@@ -19,6 +19,7 @@ local Lt = require("letters")
 local P = require("popups")
 local Sc = require("screen")
 local Paper = require("paper")
+local Cards = require("cards.settings")
 local BLUR = 8
 
 -- ponytail: one global for what must outlive an in-place reload: the edge on screen and the move
@@ -262,14 +263,12 @@ pop:on_change(function(cur) if cur == "launch" then launch_reset() end end)
 local STATUS = Gl.live()
 STATUS.beat = computed({ mantle.clock, Pal.reduced_motion }, function(c, r) return r and 0 or math.floor(c.time / 4) end, 0)
 
--- Quick settings, from the status glyphs.
-local qs = {
-    open = pop:map(function(p) return p == "qs" end), volume = F.volume, net_name = F.net_name, battery = F.battery,
-    status = STATUS, set_volume = F.set_volume, quiet = state("quiet", false), press = press, fill = FILL,
-}
-local QS = G.card(REST_EDGE, AN.qs[1], AN.qs[2], P.QS_W, P.QS_H, W, H, 0.8)
-for _, node in ipairs(P.bloom("qs", QS, qs.open, FILL, I.seen)) do blobs[#blobs + 1] = node end
-local qs_letters, qs_hits, qs_key = P.qs(QS, qs)
+-- Quick settings and its Wi-Fi, Bluetooth and sound pages, and the prompt for passwords and pairing
+-- (cards/): all from the status glyphs.
+local qs = { quiet = state("quiet", false) }
+local cards = Cards.build { pop = pop, edge = REST_EDGE, W = W, H = H, anchor = AN.qs, fill = FILL, seen = I.seen,
+    status = STATUS, quiet = qs.quiet }
+for _, node in ipairs(cards.blobs) do blobs[#blobs + 1] = node end
 
 -- The notification keeps its last text while it dries back.
 local shown_note = { title = "", line = "" }
@@ -348,7 +347,7 @@ end
 for _, m in ipairs(mark_layers) do letters[#letters + 1] = m end
 letters[#letters + 1] = P.letters(cal.open, cal_letters)
 letters[#letters + 1] = P.letters(lc.open, launch_letters)
-letters[#letters + 1] = P.letters(qs.open, qs_letters)
+for _, l in ipairs(cards.letters) do letters[#letters + 1] = l end
 letters[#letters + 1] = P.letters(nt.open, note_letters, P.NOTE_IN)
 
 -- Hit areas, at the numbers the ink is drawn at (lib/geom.lua). Transparent; the ink and the
@@ -371,14 +370,14 @@ local catcher = rect { width = "fill", height = "fill", visible = pop:map(functi
 local hits = {}
 if I.edge ~= "none" then
     hits[#hits + 1] = hit(HT.clock, "clock", hv.clock, function() toggle("cal") end)
-    hits[#hits + 1] = hit(HT.glyphs, "glyphs", hv.glyphs, function() toggle("qs") end)
+    hits[#hits + 1] = hit(HT.glyphs, "glyphs", hv.glyphs, function() pop:set(Cards.FAMILY[pop:get()] and "" or "qs") end)
     hits[#hits + 1] = hit(HT.search, "search", hv.search, function() toggle("launch") end)
 end
 for _, h in ipairs(ws_hits) do hits[#hits + 1] = h end
 for _, h in ipairs(cal_hits) do hits[#hits + 1] = h end
 hits[#hits + 1] = note_hit
 for _, h in ipairs(launch_hits) do hits[#hits + 1] = h end
-for _, h in ipairs(qs_hits) do hits[#hits + 1] = h end
+for _, h in ipairs(cards.hits) do hits[#hits + 1] = h end
 
 -- For tests and scripts (`mantle call world`): the settings this evaluation applied, the edge on
 -- screen, the workspaces as the beads show them (key:slot:flags, p populated, u urgent, a active,
@@ -409,13 +408,13 @@ local stage = panel {
     output = Sc.output,
     anchor = { top = true, bottom = true, left = true, right = true },
     exclusive_zone = "ignore",
-    keyboard_interactivity = pop:map(function(p) return p ~= "" and "exclusive" or "none" end),
+    -- The prompt's own panel takes the keyboard while it shows (cards/ask.lua).
+    keyboard_interactivity = pop:map(function(p) return (p ~= "" and p ~= "ask") and "exclusive" or "none" end),
     on_escape = function() pop:set(""); note:set("") end,
     on_key = function(k)
         if pop:get() == "cal" then return cal_key(k) end
         if pop:get() == "launch" then return launch_key(k) end
-        if pop:get() == "qs" then return qs_key(k) end
-        return false
+        return cards.key(pop:get(), k)
     end,
     child = rect {
         width = "fill", height = "fill",
@@ -458,4 +457,5 @@ return {
     edge_panel("left", { left = true, top = true, bottom = true }),
     edge_panel("bottom", { bottom = true, left = true, right = true }),
     edge_panel("right", { right = true, top = true, bottom = true }),
+    cards.surfaces[1],
 }

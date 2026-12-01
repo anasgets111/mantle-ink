@@ -1,0 +1,51 @@
+-- Quick settings and its pages, as the shell takes them: one call builds every card and hands back
+-- what goes where (shell.lua holds only these hooks).
+--
+-- Layout: quick settings (cards/qs.lua) is the hub the status glyphs open; Wi-Fi, Bluetooth and
+-- sound are cards of their own (cards/wifi.lua, bluetooth.lua, audio.lua) reached from its rows,
+-- each with a ‹ back to it. Every card hangs from the same neck at the glyphs, so a page change
+-- dries one card back into the stroke while the next squeezes out: one popup at a time, as ever.
+-- Pages inside one card would need one size for all of them (an open card whose rect changes blooms
+-- again), and the Wi-Fi list and the two sound columns want far more room than the switches.
+-- The prompt (cards/ask.lua) blooms the same way, with its lettering on its own surface.
+local QS = require("cards.qs")
+local Wifi = require("cards.wifi")
+local Bt = require("cards.bluetooth")
+local Audio = require("cards.audio")
+local Ask = require("cards.ask")
+local M = {}
+
+-- The pops this family owns: a click on the status glyphs closes any of them.
+M.FAMILY = { qs = true, wifi = true, bt = true, audio = true, ask = true }
+
+-- `ctx`: pop (the shell's popup state), edge (the edge at rest), W, H, anchor (the glyphs' anchor,
+-- geom.lua's anchors().qs), fill (the ink's fill signal), seen (the edge's bloom table), status
+-- (Gl.live()), quiet (the `quiet` state).
+function M.build(ctx)
+    local cards = { QS.build(ctx), Wifi.build(ctx), Bt.build(ctx), Audio.build(ctx) }
+    local ask = Ask.build(ctx)
+    local o = { blobs = {}, letters = {}, hits = {}, keys = {}, surfaces = { ask.panel }, ask = ask }
+    local names = { "qs", "wifi", "bt", "audio" }
+    for i, c in ipairs(cards) do
+        for _, b in ipairs(c.blobs) do o.blobs[#o.blobs + 1] = b end
+        o.letters[#o.letters + 1] = c.letters
+        for _, h in ipairs(c.hits) do o.hits[#o.hits + 1] = h end
+        o.keys[names[i]] = c.key
+    end
+    for _, b in ipairs(ask.blobs) do o.blobs[#o.blobs + 1] = b end
+    -- For tests and scripts (`mantle call cards`): each card's rect on screen, and the prompt's request.
+    action("cards", function()
+        local r = { request = ask.request:get() or false }
+        for i, c in ipairs(cards) do r[names[i]] = { x = c.card.x, y = c.card.y, w = c.card.w, h = c.card.h } end
+        r.ask = { x = ask.card.x, y = ask.card.y, w = ask.card.w, h = ask.card.h }
+        return r
+    end)
+    function o.key(pop, k)
+        local f = o.keys[pop]
+        if f then return f(k) end
+        return false
+    end
+    return o
+end
+
+return M

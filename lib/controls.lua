@@ -210,8 +210,9 @@ end
 -- either vermilion (a key blot then takes paper lettering).
 --
 -- C.button { id, pal, text = "Lock", kind = "key", danger = false, on_click = fn(), ... }
--- Optional: size (21 italic, 19 on a blot). Default box: the text's estimated width plus room, 44
--- tall for text, 34 for a blot; give box.w to fit a row.
+-- Optional: size (21 italic, 19 on a blot), submits_secure (true: a click also sends the armed
+-- secure field on its surface). Default box: the text's estimated width plus room, 44 tall for
+-- text, 34 for a blot; give box.w to fit a row.
 local function blot_shape(w, h, seed, s)
     local r = h / 2
     local straight = w - h
@@ -299,6 +300,8 @@ function C.button(o)
             sig.press:set(false)
             if button == "left" and o.on_click then o.on_click() end
         end,
+        -- A click sends the surface's armed secure field (guide/input.md), as a prompt's Join does.
+        submits_secure = o.submits_secure or nil,
     }) }
     return face(b, kids), hits
 end

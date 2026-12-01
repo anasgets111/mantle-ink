@@ -1,0 +1,158 @@
+-- What the settings cards share (cards/qs.lua, wifi.lua, bluetooth.lua, audio.lua, ask.lua): the
+-- card itself blooming from the status glyphs, its lettering layer, a title with a way back to
+-- quick settings, a faint line, an echo that shows a change before the machine reports it, and
+-- short names.
+--
+-- Colours: the controls (lib/controls.lua) and the card's lettering take `K.pal`, which is
+-- `Pal.mid`: their colours carry no animate entry, so they turn half way through a palette fade,
+-- where the card and the pen meet in one grey and a snap shows least.
+local G = require("lib.geom")
+local Pal = require("lib.palette")
+local Pen = require("lib.pen")
+local C = require("lib.controls")
+local P = require("popups")
+local Act = require("lib.act")
+local K = {}
+
+K.pal = Pal.mid
+
+-- One card: its rect (lib/geom.lua's card on the stroke at `ctx.anchor`), whether it is open, and
+-- its blobs for the goo group (popups.lua's bloom). Every card of the family hangs from the same
+-- neck, so going from one to another dries one back while the next squeezes out.
+function K.card(ctx, name, w, h)
+    local c = G.card(ctx.edge, ctx.anchor[1], ctx.anchor[2], w, h, ctx.W, ctx.H, 0.8)
+    local open = ctx.pop:map(function(p) return p == name end)
+    return c, open, P.bloom(name, c, open, ctx.fill, ctx.seen)
+end
+
+-- The card's faces as one lettering node: lands once the ink has spread, leaves as it dries.
+function K.letters(c, open, faces)
+    return P.letters(open, { rect { width = c.w, height = c.h, translate = { x = c.x, y = c.y }, hittable = false,
+        children = faces } })
+end
+
+-- A title in the pen, italic, its capitals centred on y.
+function K.title(content, x, y, size, o)
+    o = o or {}
+    o.italic = true
+    o.width = o.width or 300
+    return Pen.label(K.pal, content, x, y, size or 30, o)
+end
+
+-- Small lettering: a status line or a section's name.
+function K.text(content, x, y, size, o)
+    o = o or {}
+    return Pen.label(K.pal, content, x, y, size or 17, o)
+end
+
+-- A faint ruled line across the card, from x0 to x1 at y.
+function K.rule(x0, x1, y)
+    return Pen.stroke(K.pal, x1 + 4, y + 4, Pen.rule(x0, x1, y), { stroke_width = 1.2, opacity = 0.22,
+        taper_start = 24, taper_end = 40 })
+end
+
+-- The way back to quick settings: an italic ‹ before the title. Returns face, hits.
+function K.back(ctx, id, open, at)
+    return C.button { id = id, pal = K.pal, text = "‹", size = 32, name = "Back to settings",
+        box = { x = 6, y = 34, w = 40, h = 44 }, at = at, visible = open,
+        on_click = function() ctx.pop:set("qs") end }
+end
+
+-- The card's own hit area, first among its hits: it swallows a click on the card between the
+-- controls, so only a click outside reaches the shell's catcher and closes it.
+function K.swallow(c, open)
+    return rect { width = c.w, height = c.h, translate = { x = c.x, y = c.y }, visible = open,
+        on_click = function() end, on_wheel = function() end }
+end
+
+-- Collects faces and hits from controls: `add(face, hits)`.
+function K.collector()
+    local faces, hits = {}, {}
+    return faces, hits, function(f, h)
+        if f then faces[#faces + 1] = f end
+        for _, n in ipairs(h or {}) do hits[#hits + 1] = n end
+    end
+end
+
+-- A face shown only while `cond` holds (its hit areas take `visible` themselves).
+function K.when(cond, node)
+    return rect { width = 1, height = 1, hittable = false, opacity = cond:map(function(v) return v and 1 or 0 end),
+        visible = cond, children = { node } }
+end
+
+-- Both signals true.
+function K.both(a, b) return computed({ a, b }, function(x, y) return x == true and y == true end) end
+
+-- An echo: what the control shows is the value it last set, for `hold` ms, then the machine's own
+-- reading again. Writes are paced to one per `every` ms (the last value wins), so a drag doesn't
+-- flood PipeWire or the dry log. Under INK_DRY nothing changes, so the value springs back after the
+-- hold. `name` names the state (a reload keeps the echo and clears it again).
+-- Returns the shown value and a setter.
+function K.echo(name, sig, write, o)
+    o = o or {}
+    local hold, every = o.hold or 1400, o.every or 0
+    local loc = state("echo_" .. name, false)
+    local shown = computed({ sig, loc }, function(s, l)
+        if type(l) == "table" then return l.v end
+        return s
+    end)
+    local pending, waiting, gen = nil, false, 0
+    local function flush()
+        waiting = false
+        if pending ~= nil then
+            local v = pending
+            pending = nil
+            write(v)
+        end
+    end
+    local function release(g) timer(hold, function() if g == gen then loc:set(false) end end) end
+    if type(loc:get()) == "table" then release(gen) end
+    local function set(v)
+        loc:set({ v = v })
+        gen = gen + 1
+        release(gen)
+        if every <= 0 then write(v); return end
+        pending = v
+        if not waiting then waiting = true; timer(every, flush) end
+    end
+    return shown, set
+end
+
+-- Stand-in items for a dry shell (`mantle set cards_fake true`): a bed's machine may have one
+-- network, no Bluetooth device and no VPN, and under INK_DRY nothing can change that. `K.feed(cap,
+-- fake)` is the capability's payload (false before its first push), or `fake(payload)` while the
+-- stand-ins are on in a dry shell. Ignored outside INK_DRY.
+K.fake = state("cards_fake", false)
+function K.feed(cap, fake)
+    local raw = cap:map(function(x) return x end, false)
+    return computed({ raw, K.fake }, function(x, f)
+        if Act.dry and f == true then return fake(x or {}) end
+        return x
+    end)
+end
+
+-- `sig:map(f)` over a payload that may be false: `d` until there is one, and where `f` gives nil.
+function K.over(sig, f, d)
+    return sig:map(function(x)
+        if not x then return d end
+        local v = f(x)
+        if v == nil then return d end
+        return v
+    end)
+end
+
+-- A name cut to about `n` characters (UTF-8 safe), with an ellipsis.
+function K.short(s, n)
+    s = tostring(s or "")
+    local len = utf8.len(s)
+    if not len then return s:sub(1, n) end
+    if len <= n then return s end
+    return s:sub(1, (utf8.offset(s, n) or (#s + 1)) - 1):gsub("%s+$", "") .. "…"
+end
+
+-- The first entry of `list` matching `pred`, and its index.
+function K.find(list, pred)
+    for i, v in ipairs(list or {}) do if pred(v) then return v, i end end
+end
+
+return K
