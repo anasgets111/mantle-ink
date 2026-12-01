@@ -20,6 +20,8 @@ local P = require("popups")
 local Sc = require("screen")
 local Paper = require("paper")
 local Cards = require("cards.settings")
+local NT = require("notes")
+local OSD = require("osd")
 local BLUR = 8
 
 -- ponytail: one global for what must outlive an in-place reload: the edge on screen and the move
@@ -66,7 +68,6 @@ local W, H = Sc.W, Sc.H
 -- The popup open now ("" for none): `cal`. One at a time; `mantle toggle pop cal` works.
 local pop = state("pop", "")
 local press = state("press", "") -- the control the pointer is pressed on
-local note = state("note", "") -- the notification showing, by key in feeds.NOTES ("" for none)
 
 -- The move, if the settings' edge differs from what is on screen. The first evaluation finds
 -- nothing there ("none"), so the ink drops in.
@@ -79,7 +80,8 @@ if S.edge ~= I.edge then
     I.move = { from = I.edge, to = S.edge, gen = I.gen, t0 = now, def = def, keys = Mv.compile(def, ctx, I.gen) }
     I.edge = S.edge
     I.seen = {}
-    timer(1, function() pop:set(""); note:set("") end)
+    NT.clear() -- the notification stack goes at once; its notifications stay in the history
+    timer(1, function() pop:set("") end)
 end
 local MV = I.move
 local function playing() return MV ~= nil and (mantle.clock:now() - MV.t0) < MV.def.T end
@@ -270,39 +272,22 @@ local cards = Cards.build { pop = pop, edge = REST_EDGE, W = W, H = H, anchor = 
     status = STATUS, quiet = qs.quiet }
 for _, node in ipairs(cards.blobs) do blobs[#blobs + 1] = node end
 
--- The notification keeps its last text while it dries back.
-local shown_note = { title = "", line = "" }
-local note_text = note:map(function(k)
-    if F.NOTES[k] then shown_note = F.NOTES[k] end
-    return shown_note
-end)
-local nt = {
-    open = note:map(function(k) return k ~= "" end), press = press, hover = hover("hit-note"),
-    title = note_text:map(function(n) return n.title end), line = note_text:map(function(n) return n.line end),
-    dismiss = function() note:set("") end,
-}
-note:on_change(function(cur)
-    if cur ~= "" then timer(6000, function() if note:get() == cur then note:set("") end end) end
-end)
--- A new notification drips out; its text is kept under its key so it stays while it dries.
-F.live_note:on_change(function(n)
-    if n and not F.NOTES[n.key] and not qs.quiet:get() then
-        F.NOTES[n.key] = { title = n.title, line = n.line }
-        note:set(n.key)
-    end
-end)
--- Quiet hours dry the notification on screen and hold back new ones.
-qs.quiet:on_change(function(q) if q then note:set("") end end)
--- The notification's card hangs clear of the beads, so it moves with their count (geom.lua's
--- note_anchor); it opens after its anchor along the stroke.
-local NOTE = WS.n:map(function(n)
-    local ax, ay = G.note_anchor(REST_EDGE, n, W, H)
-    local c = G.card(REST_EDGE, ax, ay, P.NOTE_W, P.NOTE_H, W, H, 0.55, true)
-    c.drip = true
-    return c
-end)
-for _, node in ipairs(P.bloom("note", NOTE, nt.open, FILL, I.seen)) do blobs[#blobs + 1] = node end
-local note_letters, note_hit = P.note(NOTE, nt)
+-- The OSD (osd.lua) blooms from the status glyphs on a real volume, brightness or layout change;
+-- shut while quick settings (which shows the volume) is open or the ink is moving.
+local osd_ink, osd_letters, osd_open, osd_card = OSD.build { edge = REST_EDGE, W = W, H = H, pal = pal, fill = FILL, seen = I.seen,
+    quiet_for = computed({ pop, tick }, function(p) return p == "qs" or playing() end) }
+for _, node in ipairs(osd_ink) do blobs[#blobs + 1] = node end
+
+-- Notifications (notes.lua): the stack drips from the note anchor, clear of the beads; the history
+-- card blooms from its mark beside the status glyphs. Its marks fade with the lettering's groups.
+-- The stack yields (dries back, new ones wait) while an open card covers its place.
+local function letters_fade(e)
+    local shown = (I.edge == e)
+    return shown, (shown and playing()) and math.floor(math.max(0, (MV.def.letters_in - elapsed) * 1000)) or 0
+end
+local NOTES = NT.build { edge = REST_EDGE, on_screen = I.edge, W = W, H = H, pal = pal, fill = FILL, seen = I.seen,
+    letters = letters_fade, popups = { cal = CAL, launch = LAUNCH, qs = QS }, osd_open = osd_open, osd_card = osd_card }
+for _, node in ipairs(NOTES.ink) do blobs[#blobs + 1] = node end
 
 -- The ink pass: both days' params, blended by `progress`, which fades with the fills (rigs/night:
 -- params snap, `progress` tweens in step).
@@ -348,7 +333,8 @@ for _, m in ipairs(mark_layers) do letters[#letters + 1] = m end
 letters[#letters + 1] = P.letters(cal.open, cal_letters)
 letters[#letters + 1] = P.letters(lc.open, launch_letters)
 for _, l in ipairs(cards.letters) do letters[#letters + 1] = l end
-letters[#letters + 1] = P.letters(nt.open, note_letters, P.NOTE_IN)
+for _, m in ipairs(NOTES.marks) do letters[#letters + 1] = m end
+letters[#letters + 1] = osd_letters
 
 -- Hit areas, at the numbers the ink is drawn at (lib/geom.lua). Transparent; the ink and the
 -- lettering claim nothing.
@@ -365,8 +351,9 @@ end
 local HT = G.hits(REST_EDGE, W, H)
 -- Outside a popup, a click closes it and the wheel does nothing. Every hit area is a direct
 -- sibling of this catcher (a wrapper swallowed its clicks before mantle f023de53, #189).
-local catcher = rect { width = "fill", height = "fill", visible = pop:map(function(p) return p ~= "" end),
-    on_click = function() pop:set(""); note:set("") end, on_wheel = function() end }
+local catcher = rect { width = "fill", height = "fill",
+    visible = computed({ pop, NOTES.typing }, function(p, t) return p ~= "" or t end),
+    on_click = function() pop:set(""); NOTES.cancel() end, on_wheel = function() end }
 local hits = {}
 if I.edge ~= "none" then
     hits[#hits + 1] = hit(HT.clock, "clock", hv.clock, function() toggle("cal") end)
@@ -375,7 +362,8 @@ if I.edge ~= "none" then
 end
 for _, h in ipairs(ws_hits) do hits[#hits + 1] = h end
 for _, h in ipairs(cal_hits) do hits[#hits + 1] = h end
-hits[#hits + 1] = note_hit
+for _, h in ipairs(NOTES.hits) do hits[#hits + 1] = h end
+hits[#hits + 1] = NOTES.face
 for _, h in ipairs(launch_hits) do hits[#hits + 1] = h end
 for _, h in ipairs(cards.hits) do hits[#hits + 1] = h end
 
@@ -394,7 +382,7 @@ action("world", function()
     return { edge = S.edge, ink = S.ink, gaps = S.gaps, on_screen = I.edge, moving = playing(), gen = I.gen,
         n = WS.n:get(), active = WS.active:get(), ws = ws, beads = live:get(), drops = out:get(), by_ptr = by_ptr:get(),
         night = Pal.night:get(), reduced = Pal.reduced_motion:get(), turning = Pal.turning:get(),
-        scheme = a and a.color_scheme or nil, note_at = NOTE:get() and { NOTE:get().x, NOTE:get().y } or nil,
+        scheme = a and a.color_scheme or nil,
         zones = { top = Z.top:get(), left = Z.left:get(), bottom = Z.bottom:get(), right = Z.right:get() },
         screen = Sc.report(), wallpaper = Paper.report(),
         error = load_err, rescue = (r and r.is_rescue) and (r.error_log or "rescue") or nil }
@@ -408,12 +396,16 @@ local stage = panel {
     output = Sc.output,
     anchor = { top = true, bottom = true, left = true, right = true },
     exclusive_zone = "ignore",
-    -- The prompt's own panel takes the keyboard while it shows (cards/ask.lua).
-    keyboard_interactivity = pop:map(function(p) return (p ~= "" and p ~= "ask") and "exclusive" or "none" end),
-    on_escape = function() pop:set(""); note:set("") end,
+    -- The prompt's own panel takes the keyboard while it shows (cards/ask.lua); a reply being typed
+    -- takes it too (notes.lua).
+    keyboard_interactivity = computed({ pop, NOTES.typing }, function(p, t)
+        return ((p ~= "" and p ~= "ask") or t) and "exclusive" or "none"
+    end),
+    on_escape = function() pop:set(""); NOTES.cancel() end,
     on_key = function(k)
         if pop:get() == "cal" then return cal_key(k) end
         if pop:get() == "launch" then return launch_key(k) end
+        if pop:get() == "notes" then return NOTES.key(k) end
         return cards.key(pop:get(), k)
     end,
     child = rect {

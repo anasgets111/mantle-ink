@@ -192,6 +192,11 @@ function P.bloom(name, c, is_open, colour, seen)
     return nodes
 end
 
+-- One card's compiled open and close keyframes and its open and closed blob props, by blob id
+-- (P.IDS), for popups built outside P.bloom: notes.lua's stack builds one card per list item.
+P.IDS = IDS
+function P.compiled(c) return keys(c), card_props(c) end
+
 -- Lettering that lands once the ink has spread (after `delay` ms) and leaves as it dries.
 function P.letters(is_open, kids, delay, extra)
     local node = {
@@ -507,53 +512,6 @@ function P.calendar(c, S)
         return true
     end
     return kids, hits, key
-end
-
-
--- ---------------------------------------------------------------------------------------------
--- A notification drips out of the stroke and spreads into a card: a check, an italic title and a
--- smaller line. It never takes the keyboard or covers the screen. A click or the wheel on it
--- dismisses it, the pointer over it shows a close mark, and it dries back by itself.
-
-P.NOTE_W, P.NOTE_H = 480, 130
-
--- `c` is the card, or a signal of one (its anchor moves with the workspace count). `S`: open
--- (boolean signal), title and line (signals), hover (its hover signal), press (state), dismiss
--- (function). Returns the lettering and the hit area.
-function P.note(c, S)
-    local w, h = P.NOTE_W, P.NOTE_H
-    local at = is_sig(c) and c:map(function(cd) return { x = cd.x, y = cd.y } end) or { x = c.x, y = c.y }
-    local cx, cy = 58, h / 2
-    local kids = {
-        path { width = w, height = h, stroke = PEN, stroke_width = 2.4, animate = { stroke = COLOUR },
-            commands = { { op = "A", points = { cx, cy, 20.4, 0, 360 } } } },
-        path { width = w, height = h, stroke = PEN, stroke_width = 2.8, stroke_cap = "round", stroke_join = "round",
-            animate = { stroke = COLOUR },
-            commands = { { op = "M", points = { cx - 9, cy + 1 } }, { op = "L", points = { cx - 3, cy + 7.5 } },
-                { op = "L", points = { cx + 10, cy - 7 } } } },
-        -- The two lines' capitals span 36 to 93 px: centred on the check.
-        P.label(S.title, 100, 46, 30, { italic = true, width = w - 150 }),
-        P.label(S.line, 100, 86, 19, { opacity = 0.7, width = w - 150 }),
-        -- The close mark shows with the text, and brightens under the pointer.
-        path { width = w, height = h, stroke = PEN, stroke_width = 2, stroke_cap = "round",
-            opacity = S.hover:map(function(o) return o and 0.95 or 0.45 end),
-            animate = { opacity = { duration = 140, easing = "out_quad" }, stroke = COLOUR },
-            commands = { { op = "M", points = { w - 42, 26 } }, { op = "L", points = { w - 30, 38 } },
-                { op = "M", points = { w - 30, 26 } }, { op = "L", points = { w - 42, 38 } } } },
-    }
-    local card = rect {
-        width = w, height = h, translate = at, origin = { x = 0.5, y = 0.5 },
-        scale = S.press:map(function(p) return p == "note" and 0.97 or 1 end), animate = { scale = { duration = 90, easing = "out_quad" } },
-        children = kids,
-    }
-    local hit = rect {
-        width = w, height = h, translate = at, visible = S.open, hover = S.hover,
-        on_press = function() S.press:set("note") end,
-        on_hover = function(inside) if not inside and S.press:get() == "note" then S.press:set("") end end,
-        on_click = function() S.press:set(""); S.dismiss() end,
-        on_wheel = function() S.dismiss() end,
-    }
-    return { card }, hit
 end
 
 

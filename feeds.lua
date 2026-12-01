@@ -27,24 +27,7 @@ M.net = mantle.network:map(function(n)
     return st >= 66 and 3 or (st >= 33 and 2 or 1)
 end, 3)
 
--- Notifications by key, as { title, line }: the shell files each live one here as it arrives, so
--- its card keeps the text while it dries back. `mantle set note ""` dries the one showing.
-M.NOTES = {}
-
--- The newest notification still due on screen, as { key, title, line }, or nil.
-M.live_note = mantle.notifications:map(function(n)
-    for _, e in ipairs(n.feed or {}) do
-        if not e.expired then
-            local body = {}
-            for _, span in ipairs(e.body or {}) do
-                if span.kind == "text" and span.text then body[#body + 1] = span.text end
-            end
-            local line = table.concat(body, ""):gsub("%s+", " ")
-            if line == "" then line = e.app_name end
-            return { key = "live" .. e.id .. ":" .. e.timestamp, id = e.id, title = e.summary, line = line }
-        end
-    end
-end, nil)
+-- Notifications are notes.lua's.
 
 -- What the launcher lists, and how it opens one.
 M.apps = mantle.applications:map(function(a)
