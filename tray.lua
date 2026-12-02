@@ -3,8 +3,11 @@
 -- card listing them (pop "trays", from the drawer mark marks.lua draws) and the menu card (pop
 -- "tray").
 --
--- Entry: { k ("tray:" .. the item's id), id, name, tip, icon (theme name or path; the attention
--- artwork while the item needs attention), attention, menu (has a DBusMenu), is_menu }.
+-- Entry: { k ("tray:" .. the item's id), id, name (resolved through dock.lua's desktop-entry lookup
+-- after stripping a status-icon suffix, falling back to the cleaned title then id), tip (tooltip
+-- text that adds to the label), icon (attention artwork when needed and sent, else base artwork,
+-- else desktop entry's icon; nil draws a pen-ring initial), attention, menu (has a DBusMenu),
+-- is_menu }.
 -- Passive items ask to be hidden and are left out. Ids are opaque and hold `.`, `/` and `:`, so they
 -- name list keys only, never a hover, a control or a state.
 --
@@ -27,38 +30,60 @@ local C = require("lib.controls")
 local Act = require("lib.act")
 local K = require("cards.kit")
 local P = require("popups")
+local Dock = require("dock")
 local M = {}
 
 M.W, M.ROWS, M.RH, M.TOP = 340, 10, 40, 74 -- ROWS shown; a longer menu scrolls
 local RANGE_H = 26 -- under the rows, "11–20 of 24", while the menu is longer than ROWS
 
--- The tooltip's title and text on one line.
-local function one_line(s)
-    if type(s) ~= "string" then return nil end
+local apps_sig = mantle.applications:map(function(a) return a end, false)
+
+local function non_empty(s) return (type(s) == "string" and s ~= "") and s or nil end
+
+-- SNI `Title` is often a widget id (`vesktop_status_icon_1`) or WM class (`TelegramDesktop`).
+-- Strip the status-icon suffix and ask `dock.lua`'s shared lookup for the installed desktop entry;
+-- unresolvable items fall back to the cleaned title, then `it.id`.
+local function resolve(it, apps)
+    local raw_name = type(it.name) == "string" and it.name or ""
+    local base = (raw_name:gsub("[_%-]?status[_%-]?icon[_%-]?%d*$", ""))
+    local entry = Dock.entry(apps, base) or Dock.entry(apps, raw_name)
+    local name = (entry and entry.name) or (base ~= "" and base) or it.id or ""
+    return name, entry
+end
+
+-- The tooltip's title and text on one line, dropping parts that repeat the item's label.
+local function tip_of(s, name, raw_name)
+    if type(s) ~= "string" or s == "" then return "" end
+    local nl = name ~= "" and name:lower() or nil
+    local rl = (type(raw_name) == "string" and raw_name ~= "") and raw_name:lower() or nil
     local parts = {}
     for l in s:gmatch("[^\n]+") do
         l = l:gsub("^%s+", ""):gsub("%s+$", "")
-        if l ~= "" and l ~= parts[#parts] then parts[#parts + 1] = l end
+        local ll = l:lower()
+        local repeats = (nl and ll:find(nl, 1, true) ~= nil) or (rl and ll:find(rl, 1, true) ~= nil)
+        if l ~= "" and not repeats and l ~= parts[#parts] then parts[#parts + 1] = l end
     end
-    return #parts > 0 and table.concat(parts, "  ·  ") or nil
+    return table.concat(parts, "  ·  ")
 end
 
-local function entry_of(it)
+-- Attention artwork when `needs_attention` and sent; else the base pair (Telegram rewrites
+-- `icon_name` instead of setting attention artwork); else the desktop entry's icon.
+local function entry_of(it, apps)
+    local name, entry = resolve(it, apps)
     local attention = it.status == "needs_attention"
-    local icon = it.icon_name or it.icon_path
-    if attention and (it.attention_icon_name or it.attention_icon_path) then
-        icon = it.attention_icon_name or it.attention_icon_path
-    end
-    return { k = "tray:" .. it.id, id = it.id, name = it.name or "", tip = one_line(it.tooltip) or it.name or "",
+    local direct = (attention and (non_empty(it.attention_icon_name) or non_empty(it.attention_icon_path)))
+        or non_empty(it.icon_name) or non_empty(it.icon_path)
+    local icon = direct or (entry and non_empty(entry.icon))
+    return { k = "tray:" .. it.id, id = it.id, name = name, tip = tip_of(it.tooltip, name, it.name),
         icon = icon, attention = attention, menu = it.menu ~= nil and #it.menu > 0, is_menu = it.item_is_menu == true }
 end
 
-M.items = mantle.tray:map(function(t)
+M.items = computed({ mantle.tray, apps_sig }, function(t, apps)
     local out, keys = {}, {}
     for _, it in ipairs((t and t.items) or {}) do
         if it.status ~= "passive" and type(it.id) == "string" and not keys[it.id] then
             keys[it.id] = true
-            out[#out + 1] = entry_of(it)
+            out[#out + 1] = entry_of(it, apps)
         end
     end
     return out
@@ -119,11 +144,11 @@ local function mark(m)
 end
 
 -- The entries at the menu's current level, and its title.
-local level = computed({ mantle.tray, menu }, function(t, mo)
+local level = computed({ mantle.tray, apps_sig, menu }, function(t, apps, mo)
     local it = nil
     for _, x in ipairs((t and t.items) or {}) do if x.id == mo.id then it = x end end
     if not it then return { gone = true, rows = {}, title = "", depth = 0 } end
-    local entries, title, depth = it.menu or {}, it.name or "", 0
+    local entries, title, depth = it.menu or {}, (resolve(it, apps)), 0
     for _, sub in ipairs(mo.path or {}) do
         local found = nil
         for _, m in ipairs(entries) do if m.id == sub then found = m end end
@@ -163,7 +188,8 @@ local function select(_, row)
     end
     if not row.enabled then return end
     local it = raw(mo.id)
-    Act.run("tray.menu-item " .. ((it and it.name) or "item") .. ": " .. row.text,
+    local name = it and (resolve(it)) or ""
+    Act.run("tray.menu-item " .. (name ~= "" and name or "item") .. ": " .. row.text,
         function() mantle.tray:activate_menu_item(mo.id, row.id) end)
     pop:set("")
 end
@@ -224,8 +250,8 @@ function M.card(ctx)
     local win = C.window { id = "tray-list", items = M.items:map(function(t)
         local r = {}
         for _, e in ipairs(t) do
-            r[#r + 1] = { text = K.short(e.name ~= "" and e.name or e.tip, 26), detail = e.attention and "asks" or "", item = e,
-                more = e.menu }
+            r[#r + 1] = { text = K.short(e.name ~= "" and e.name or e.tip, 26),
+                detail = e.attention and "asks" or e.tip, item = e, more = e.menu }
         end
         return r
     end), rows = M.ROWS }
@@ -251,16 +277,21 @@ function M.card(ctx)
         click(e, "right", x, y)
     end
     add(C.rows { id = "tray-list", pal = K.pal, items = win.items, window = win, selected = 0, move_selects = false,
-        max = M.ROWS, row_h = M.LIST_RH, size = 19, box = { x = 4, y = M.TOP - 6, w = w - 30, h = M.ROWS * M.LIST_RH },
+        max = M.ROWS, row_h = M.LIST_RH, size = 19, detail_max = 110,
+        box = { x = 4, y = M.TOP - 6, w = w - 30, h = M.ROWS * M.LIST_RH },
         visible = open, leading = function(_, item)
-            -- The icon, as a keyed item, so a row showing another item builds its icon anew.
+            -- The icon (or pen-ring initial when none), as a keyed item, so a row showing another
+            -- item or another icon builds its node anew.
             local one = item:map(function(it)
-                if not (it and it.item.icon) then return {} end
-                return { { k = (it.item.attention and "!" or "") .. it.item.k .. "|" .. tostring(it.item.icon), e = it.item } }
+                if not it then return {} end
+                local e = it.item
+                return { { k = (e.attention and "!" or "") .. e.k .. "|" .. tostring(e.icon or ("#" .. e.name)), e = e } }
             end)
             return { list { items = one, key = function(x) return x.k end, each = function(x)
+                local role = x.e.attention and "verm" or "pen"
+                local glyph = x.e.icon and Ic.ink(x.e.icon, 22, role) or Ic.initial(x.e.name, 22, role, K.pal)
                 return rect { width = 22, height = 22, translate = { x = 4, y = M.LIST_RH / 2 - 11 }, hittable = false,
-                    children = { Ic.ink(x.e.icon, 22, x.e.attention and "verm" or "pen") } }
+                    children = { glyph } }
             end } }
         end,
         trailing = function(_, item, _, rw, rh)

@@ -215,26 +215,14 @@ local function mark(d, filled, big, pen, clear)
 end
 
 -- An app with no icon: its initial, in a pen ring (as the old strip drew it).
-local function initial(name, size, role)
-    local s = tostring(name or "?")
-    local ch = s:match("[%z\1-\127\194-\244][\128-\191]*") or "?"
-    local col = Pal.role(Lt.pal, role)
-    return rect { width = size, height = size, hittable = false, children = {
-        rect { width = size - 2, height = size - 2, translate = { x = 1, y = 1 }, radius = 8192,
-            border_width = 1.6, border_color = col, animate = { border_color = Lt.GLYPH_FADE } },
-        rect { width = size, height = size * 1.5, translate = { x = 0, y = -size * 0.25 }, children = {
-            text { content = ch:upper(), font = Lt.SERIF, font_size = size * 0.58, foreground = col, width = size,
-                text_align = "center", align_v = "center", animate = { foreground = Lt.GLYPH_FADE },
-                translate = { x = 0, y = size * 0.58 * Lt.OPTICAL } } } },
-    } }
-end
+local function initial(name, size, role) return Ic.initial(name, size, role, Lt.pal, Lt.GLYPH_FADE) end
 
 -- The open drop: its entry and the cells it shows, { k (list key), win, app, x, y, i, more } in frame
 -- px, as one signal per edge.
 local cells_by = {}
 local function cells(edge, W, H)
     if cells_by[edge] then return cells_by[edge] end
-    cells_by[edge] = computed({ WS.items, M.open, mantle.windows, mantle.applications }, function(s, op, ws)
+    cells_by[edge] = computed({ WS.items, M.open, mantle.windows, mantle.applications }, function(s, op, ws, apps)
         local e = nil
         for _, x in ipairs(s or {}) do if x.k == op and x.unf and x.vis and #x.wins > 0 then e = x end end
         if not e then return { e = false, list = {} } end
@@ -252,7 +240,7 @@ local function cells(edge, W, H)
             if i > q.cells then break end
             local cx, cy = q.cell(i)
             local more = (#e.wins > cap and i == q.cells) and (#e.wins - q.cells + 1) or nil
-            out[#out + 1] = { k = "w" .. tostring(w.id), win = w, app = Dock.app_of(w), x = cx, y = cy, i = i, more = more,
+            out[#out + 1] = { k = "w" .. tostring(w.id), win = w, app = Dock.app_of(w, apps), x = cx, y = cy, i = i, more = more,
                 ws = e.k, ws_id = e.id }
         end
         return { e = e, q = q, list = out }

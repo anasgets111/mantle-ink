@@ -87,4 +87,21 @@ function M.ink(n, size, role)
     }
 end
 
+-- An app or tray item with no icon: its initial, in a ring of role `role` (default "pen") from
+-- palette signal `pal`, optionally animated with `fade`.
+function M.initial(name, size, role, pal, fade)
+    local Pen = require("lib.pen")
+    local s = tostring(name or "?")
+    local ch = s:match("[%z\1-\127\194-\244][\128-\191]*") or "?"
+    local col = Pal.role(pal, role or "pen")
+    return rect { width = size, height = size, hittable = false, children = {
+        rect { width = size - 2, height = size - 2, translate = { x = 1, y = 1 }, radius = 8192,
+            border_width = 1.6, border_color = col, animate = fade and { border_color = fade } or nil },
+        rect { width = size, height = size * 1.5, translate = { x = 0, y = -size * 0.25 }, children = {
+            text { content = ch:upper(), font = Pen.SERIF, font_size = size * 0.58, foreground = col, width = size,
+                text_align = "center", align_v = "center", animate = fade and { foreground = fade } or nil,
+                translate = { x = 0, y = size * 0.58 * Pen.OPTICAL } } } },
+    } }
+end
+
 return M
