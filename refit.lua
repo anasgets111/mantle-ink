@@ -2,9 +2,10 @@
 --
 -- niri scrolls the view only as far as it must: when a left exclusive zone grows, the focused
 -- column moves right to stay in view, and when the zone shrinks again the view stays put. After the
--- stroke went left (zone 80), then back to the bar (zone 60), a lone window stayed at 80 + gap
--- instead of 60 + gap, a strip of empty paper beside it (x 91 instead of 71 in a 1836 px bed,
--- 137 instead of 72 on the owner's panel).
+-- stroke went left (the rail's left zone), then back to the bar (its narrower one), a lone window
+-- stayed at the rail's zone + gap instead of the bar's, a strip of empty paper beside it (seen with
+-- the zones before 2026-12-02, 80 and 60: x 91 instead of 71 in a 1836 px bed, 137 instead of 72
+-- on the owner's panel; now 61 and 11).
 --
 -- The refit: once the move has ended and niri's view has settled, read the focused window's place
 -- (`niri msg -j focused-window`); if its tile sits exactly where an earlier, wider left zone pinned

@@ -3,6 +3,9 @@
 -- state by the reconcile pattern of rigs/list. A removed workspace stays as a leaving entry until its
 -- bead has gone back into the stroke, so the lists can play its leave.
 --
+-- The shell's own windows (lib/own.lua: the settings window) are no apps: a workspace holding only
+-- them is empty to the beads and the ⊕, and only another window's call makes it urgent.
+--
 -- Every workspace on the shell's screen is an entry, except niri's trailing workspace: the last one
 -- when it is unnamed, empty, not urgent and not shown (niri keeps one empty workspace at the end; it
 -- gets a bead only while it is the active one, which the ⊕ can make it). At rest (folded) only the
@@ -19,6 +22,7 @@
 -- the run, the ⊕ included), `vis` (shown now). The beads, their hits and the tips read `items`; the
 -- layout that must not jump when the beads unfold (the title's room, the notification's anchor, the
 -- marks' room, a move's dock) reads `n`, the folded count.
+local Own = require("lib.own")
 local M = {}
 
 M.LEAVE_MS = 420
@@ -44,21 +48,42 @@ local function output(w)
     return (w.outputs or {})[1]
 end
 
+-- Per workspace id, the windows on it that are apps (`by`: their ids, in mantle.windows' order;
+-- `calls`: one of them is urgent) and whether the shell's own are there (`own`: true, or "urgent").
+local function sort_windows(ws)
+    local by, calls, own = {}, {}, {}
+    for _, x in ipairs((type(ws) == "table" and ws.windows) or {}) do
+        local id = x.workspace_id and tostring(x.workspace_id) or nil
+        if id and Own.is(x) then
+            own[id] = (x.urgent == true or own[id] == "urgent") and "urgent" or true
+        elseif id then
+            by[id] = by[id] or {}
+            table.insert(by[id], x.id)
+            if x.urgent == true then calls[id] = true end
+        end
+    end
+    return by, calls, own
+end
+
+-- A workspace's `populated` and `urgent` with the shell's own windows left out: one holding only
+-- them is empty, and one only they call to is not urgent. (The compositor's flags stand when
+-- mantle.windows hasn't caught up with it.)
+local function apps_on(e, by, calls, own)
+    local id = tostring(e.id)
+    local apps = by[id] ~= nil
+    local pop = e.populated == true and (apps or not own[id])
+    local urg = calls[id] == true or (e.urgent == true and own[id] ~= "urgent")
+    return pop, urg
+end
+
 local function live(w, ws)
     if not w then return {} end
     local o, out = output(w), {}
     local list = o and o.workspaces or {}
-    local by = {}
-    for _, x in ipairs((type(ws) == "table" and ws.windows) or {}) do
-        local id = x.workspace_id and tostring(x.workspace_id) or nil
-        if id then
-            by[id] = by[id] or {}
-            table.insert(by[id], x.id)
-        end
-    end
+    local by, calls, own = sort_windows(ws)
     for i, e in ipairs(list) do
         local act = e.id == o.active_workspace
-        local pop, urg = e.populated == true, e.urgent == true
+        local pop, urg = apps_on(e, by, calls, own)
         local trailing = i == #list and e.name == nil and not pop and not urg and not act
         if not trailing then
             local name = e.name
@@ -74,11 +99,12 @@ M.source = computed({ mantle.workspaces, mantle.windows }, live, {})
 
 -- The workspace the ⊕ goes to: the first empty one in mantle.workspaces' order (the owner's named
 -- "1".."10" and "stash"), else niri's trailing one; nil when there is none. Read from the source,
--- never from the compositor's config.
-M.empty = computed({ mantle.workspaces }, function(w)
+-- never from the compositor's config. Empty as the beads see it: the shell's own windows don't count.
+M.empty = computed({ mantle.workspaces, mantle.windows }, function(w, ws)
     local o = w and output(w)
+    local by, calls, own = sort_windows(ws)
     for _, e in ipairs(o and o.workspaces or {}) do
-        if not e.populated then return { id = e.id, label = e.name or tostring(e.number or "?") } end
+        if not apps_on(e, by, calls, own) then return { id = e.id, label = e.name or tostring(e.number or "?") } end
     end
     return false
 end, false)

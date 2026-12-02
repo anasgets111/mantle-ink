@@ -108,7 +108,7 @@ if playing() then timer((MV.def.T - elapsed) * 1000 + 40, function() tick:set(ti
 -- the old one goes).
 local EDGES4 = { "top", "left", "bottom", "right" }
 local Z = {}
-for _, e in ipairs(EDGES4) do Z[e] = state("zone_" .. e, 24) end
+for _, e in ipairs(EDGES4) do Z[e] = state("zone_" .. e, G.MARGIN) end
 local function zones_of(edge) return G.zones(edge ~= "none" and edge or nil) end
 local function set_zones(z) for e, v in pairs(z) do Z[e]:set(v) end end
 do

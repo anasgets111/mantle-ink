@@ -18,6 +18,7 @@ local Pen = require("lib.pen")
 local Pal = require("lib.palette")
 local E = require("lib.luaedit")
 local Act = require("lib.act")
+local Own = require("lib.own")
 local UD = require("userdir")
 local Scheme = require("scheme")
 local K = require("cards.kit")
@@ -673,7 +674,7 @@ function M.build(ctx)
     return window {
         id = "ink-settings",
         title = "Ink settings",
-        app_id = "ink-settings",
+        app_id = Own.SETTINGS,
         min_size = { width = M.W, height = M.H },
         visible = open,
         on_close_request = function() open:set(false) end,

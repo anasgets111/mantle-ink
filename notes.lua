@@ -130,8 +130,8 @@ end
 
 local function fits(h, off)
     local c = N.card(ctx.edge, WS.n:get() or 1, h, ctx.W, ctx.H)
-    if ctx.edge == "bottom" then return c.y - off >= 48 end
-    return c.y + off + h <= ctx.H - 48
+    if ctx.edge == "bottom" then return c.y - off >= G.END end
+    return c.y + off + h <= ctx.H - G.END
 end
 
 -- ---------------------------------------------------------------------------------------------

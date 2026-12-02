@@ -9,19 +9,25 @@ local M = {}
 M.TH = 43 -- stroke thickness
 M.DOCK_TH = 58 -- the dock pools thicker
 M.DOCK_W = 600
-M.MID = 31 + M.TH / 2 -- the bar's and the rail's centre line, from the screen edge
+-- Where the strokes sit on the screen (2026-12-02, "Screen use" in DESIGN.md): the bar's and the
+-- rail's outer side, and the dock's bottom, EDGE px off the screen's edge; the bar's and the rail's
+-- ends END px off the screen's sides, on the windows' outer edges. The windows keep CLEAR px off
+-- the stroke's inner side and MARGIN px off the other three screen edges (the zones below).
+M.EDGE, M.END, M.CLEAR, M.MARGIN = 12, 11, 6, 11
+M.MID = M.EDGE + M.TH / 2 -- the bar's and the rail's centre line, from the screen edge
 
 -- The pressure swells: where along the stroke, and how much wider than it. The beads took the
 -- first one's place (at 0.12), so swells 2 to 4 remain, under their old numbers.
 M.PRESS = { [2] = { 0.38, 1.04 }, [3] = { 0.62, 1.16 }, [4] = { 0.86, 1.08 } }
 M.SWELLS = { 2, 3, 4 }
 
--- The workspaces as beads in the stroke (rigs/drops, option C). Bead i sits `x0 + i * step` along
--- the stroke from its start (the bar's and the rail's screen edge; the dock's own left end): a
+-- The workspaces as beads in the stroke (rigs/drops, option C). Bead i sits `x0 + i * step` from
+-- the screen's edge on the bar and the rail (44 px along from the stroke's start), `dock_x0 + i *
+-- step` from the dock's own left end: a
 -- swell `along` x `across` (the stroke's thickness plus 7, so 3.5 px proud on each side), the
 -- active one a bigger swell. Its drop hangs `hang` px off the stroke's centre line towards the
 -- windows, on a neck, and folds into the bead at rest.
-M.BEAD = { x0 = 92, dock_x0 = 50, step = 44, along = 30, act_along = 42, proud = 7, act_proud = 11 }
+M.BEAD = { x0 = M.END + 44, dock_x0 = 50, step = 44, along = 30, act_along = 42, proud = 7, act_proud = 11 }
 M.DRIP = { hang = 55.5, dock_hang = 63, r = 12, act = 1.34, neck = 10, act_neck = 12, sag = 4 }
 
 -- The dock grows to the left by one pitch for every slot of the run past the first (the run: the
@@ -46,13 +52,15 @@ end
 -- without them the dock is its 600 px base, which the lettering, the popups and the hit areas are
 -- placed on.
 function M.stroke(edge, W, H, n, xr)
-    if edge == "top" then return { x = 48, y = 31, w = W - 96, h = M.TH } end
-    if edge == "left" then return { x = 31, y = 48, w = M.TH, h = H - 96 } end
+    if edge == "top" then return { x = M.END, y = M.EDGE, w = W - 2 * M.END, h = M.TH } end
+    if edge == "left" then return { x = M.EDGE, y = M.END, w = M.TH, h = H - 2 * M.END } end
     if edge == "bottom" then
         local e = n and M.dock_ext(n) or 0
-        return { x = W / 2 - M.DOCK_W / 2 - e, y = H - 113, w = M.DOCK_W + e + (xr or 0), h = M.DOCK_TH }
+        return { x = W / 2 - M.DOCK_W / 2 - e, y = M.dock_y(H), w = M.DOCK_W + e + (xr or 0), h = M.DOCK_TH }
     end
 end
+-- The dock's top on an H px tall screen.
+function M.dock_y(H) return H - M.EDGE - M.DOCK_TH end
 
 -- A swell on stroke `b`: an ellipse centred on it, never reaching past its ends.
 function M.press(b, k)
@@ -97,14 +105,18 @@ function M.after_beads(edge, n, W, H)
     return (edge == "left") and (y + 36) or (x + 36)
 end
 
--- Exclusive zones per edge. The edge's own reserve is the stroke's far side plus 6 (the beads keep
--- the drops in the stroke at rest); the others are the draft's, read with 24 px gaps.
-M.RESERVE = { top = 80, left = 80, bottom = 119 }
+-- Exclusive zones per edge. The edge's own reserve is the stroke's far side plus CLEAR (the beads
+-- keep the drops in the stroke at rest); the others are MARGIN. niri adds no gap to a window
+-- maximized to the edges (the owner's windows open so), so the zones are its offsets: 6 px under
+-- the stroke and 11 px off the other edges, the bar's ends on its sides. A plain tile sits niri's
+-- `gaps` further in (shell/NOTES.md, "Screen use").
+M.RESERVE = { top = M.EDGE + M.TH + M.CLEAR, left = M.EDGE + M.TH + M.CLEAR, bottom = M.EDGE + M.DOCK_TH + M.CLEAR }
 function M.zones(edge)
-    if edge == "top" then return { top = M.RESERVE.top, left = 60, right = 24, bottom = 24 } end
-    if edge == "left" then return { top = 24, left = M.RESERVE.left, right = 24, bottom = 24 } end
-    if edge == "bottom" then return { top = 24, left = 48, right = 24, bottom = M.RESERVE.bottom } end
-    return { top = 24, left = 24, right = 24, bottom = 24 }
+    local m = M.MARGIN
+    if edge == "top" then return { top = M.RESERVE.top, left = m, right = m, bottom = m } end
+    if edge == "left" then return { top = m, left = M.RESERVE.left, right = m, bottom = m } end
+    if edge == "bottom" then return { top = m, left = m, right = m, bottom = M.RESERVE.bottom } end
+    return { top = m, left = m, right = m, bottom = m }
 end
 
 -- A popup card blooming from (ax, ay) on the stroke: where it lands, its neck where it leaves the
@@ -136,8 +148,9 @@ function M.card(edge, ax, ay, w, h, W, H, swell, after)
         x, y, nx, ny = ax - w / 2, b.y - 84 - h, ax, b.y - 12
         if ax > W / 2 + 40 then x = ax - 46 elseif ax < W / 2 - 40 then x = ax + 46 - w end
     end
-    x = math.max(48, math.min(W - 48 - w, x))
-    y = math.max(48, math.min(H - 48 - h, y))
+    -- Kept on screen, no nearer its edges than the bar's and the rail's ends.
+    x = math.max(M.END, math.min(W - M.END - w, x))
+    y = math.max(M.END, math.min(H - M.END - h, y))
     local k, sw = swell or 1, {}
     for i, r in ipairs(SWELLS) do
         local side_len = (r.side == "left" or r.side == "right") and h or w
@@ -191,18 +204,19 @@ function M.anchors(edge, W, H)
 end
 
 -- The notification's anchor with `n` workspaces. On the dock it sits between the last bead and the
--- search glyph, which stay put whatever the count. On the bar it waits at its place (x 560) until
+-- search glyph, which stay put whatever the count. On the bar it waits at its place (NOTE_AT px
+-- along from the stroke's start) until
 -- the beads come near; on the rail it always follows them (the marks' run below it stops at its neck,
 -- M.strip). Either way it keeps NOTE_CLEAR px past the last bead: its card opens after it (M.card's
 -- `after`), so the card's near side stays 8 px clear of the last drop (radius 12, 16 when active,
 -- with the 2.5 px paper collar) and the neck (radius 25) clear of the last bead's swell.
-M.NOTE_CLEAR = 76
+M.NOTE_CLEAR, M.NOTE_AT = 76, 512
 function M.note_anchor(edge, n, W, H)
     local b = M.stroke(edge, W, H)
     if edge == "bottom" then return b.x + 100, b.y + b.h / 2 end
     local x, y = M.bead(edge, math.max(1, n) - 1, math.max(1, n), W, H)
     if edge == "left" then return b.x + b.w / 2, y + M.NOTE_CLEAR end
-    return math.max(560, x + M.NOTE_CLEAR), b.y + b.h / 2
+    return math.max(b.x + M.NOTE_AT, x + M.NOTE_CLEAR), b.y + b.h / 2
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -214,7 +228,7 @@ end
 --   rail  bottom-aligned above the search glyph, growing up; never past the notification's neck,
 --         which follows the beads (M.note_anchor)
 --   dock  from just past the history mark, growing right: the dock's own length grows with it
---         (`xr`), up to 24 px short of the screen's edge
+--         (`xr`), up to END px short of the screen's edge, where the bar's end would be
 M.STRIP = { neck = 34, mgap = 4 }
 
 -- The run's room on `edge` with `n` slots of beads (the folded run, the ⊕ included), along the
@@ -231,7 +245,7 @@ function M.strip_room(edge, n, W, H)
     end
     local b = M.stroke("bottom", W, H)
     local a = b.x + 580
-    return { a = a, b = W - 24 - M.DOCK_TH / 2, hold = "a" }
+    return { a = a, b = W - M.END - M.DOCK_TH / 2, hold = "a" }
 end
 
 -- Lays out the marks `mk` on `edge`, in the order they lie outwards from the held end: { k, len (px
@@ -405,16 +419,20 @@ function M.drop(edge, slot, n, act, W, H)
 end
 
 -- The hover band that brings the drops out: the beads, the stroke's margin to the screen edge,
--- the zone and niri's gap (`gap`, the settings' `gaps`), so it never reaches over a window.
+-- the zone and niri's gap (`gap`, the settings' `gaps`), so it never reaches over a plain tile (a
+-- window maximized to the edges starts at the zone, `gap` px inside the band). It starts 20 px
+-- before the stroke, at most at the screen's edge.
 function M.band(edge, n, gap, W, H)
     local deep = M.RESERVE[edge] + gap
     if edge == "top" then
         local b = M.stroke("top", W, H)
-        return { x = b.x - 20, y = 0, w = M.after_beads(edge, n, W, H) + 10 - (b.x - 20), h = deep }
+        local x0 = math.max(0, b.x - 20)
+        return { x = x0, y = 0, w = M.after_beads(edge, n, W, H) + 10 - x0, h = deep }
     end
     if edge == "left" then
         local b = M.stroke("left", W, H)
-        return { x = 0, y = b.y - 20, w = deep, h = M.after_beads(edge, n, W, H) + 10 - (b.y - 20) }
+        local y0 = math.max(0, b.y - 20)
+        return { x = 0, y = y0, w = deep, h = M.after_beads(edge, n, W, H) + 10 - y0 }
     end
     local b = M.stroke("bottom", W, H, n)
     local x0 = b.x - 20

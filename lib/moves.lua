@@ -30,10 +30,11 @@ local function dot(cx, cy) return { x = cx, y = cy, w = 0, h = 0 } end
 local function centre(r) return r.x + r.w / 2, r.y + r.h / 2 end
 local function still(x, y) return { x1 = x, y1 = y, x2 = x, y2 = y, w = 0 } end
 
--- The corners the rail turns at, as the stroke-thick circle the arms pass through.
+-- The corners the rail turns at, as the stroke-thick circle the arms pass through: on the bar's and
+-- the rail's centre lines, and on the rail's and the dock's.
 local function corner(which, H)
-    if which == "tl" then return drop(31 + G.TH / 2, 31 + G.TH / 2, G.TH) end
-    return drop(31 + G.TH / 2, H - 113 + G.DOCK_TH / 2, 50)
+    if which == "tl" then return drop(G.MID, G.MID, G.TH) end
+    return drop(G.MID, G.dock_y(H) + G.DOCK_TH / 2, 50)
 end
 
 local function swells(o, arm)
@@ -67,7 +68,7 @@ function M.rest(edge, ctx)
     end
     swells(o, edge == "none" and nil or (edge == "left" and o.V or o.H))
     for k = 1, 2 do o["hd" .. k] = { cx = tlx, cy = tly, r = 0 } end
-    o.tail = still(W / 2, 52)
+    o.tail = still(W / 2, G.MID)
     return o
 end
 
@@ -106,7 +107,7 @@ local function turn_tl(from, to)
                 o.hd1 = { cx = old.x + G.TH / 2, cy = old.y + old.h - 22, r = 28 * p1 }
                 o.hd2 = { cx = new.x + new.w - 22, cy = new.y + G.TH / 2, r = 29 * p2 }
             end
-            o.tail = still(W / 2, 52)
+            o.tail = still(W / 2, G.MID)
             return o
         end,
     }
@@ -151,7 +152,7 @@ local function turn_bl(from, to)
                 o.hd1 = { cx = run.x + run.w - 29, cy = run.y + run.h / 2, r = 30 * pulse(t, 0.4, 1.1) }
                 o.hd2 = { cx = rail.x + G.TH / 2, cy = rail.y + 22, r = 25 * pulse(t, 0.85, 1.65) }
             end
-            o.tail = still(W / 2, 52)
+            o.tail = still(W / 2, G.MID)
             return o
         end,
     }
