@@ -39,7 +39,6 @@ function M.set_awake(on)
     M.awake:set(on == true)
     sync()
 end
-M.held = held
 
 -- Whether the wash is down now, and whether the dim panel is mapped (it lingers while the wash
 -- lifts, then unmaps, so no empty overlay sits over a fullscreen video).

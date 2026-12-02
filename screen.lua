@@ -36,7 +36,6 @@ if want then
 end
 pick = pick or screens[1]
 
-M.screen = pick
 M.name = pick and pick.name or nil -- nil while no screen is known
 M.output = M.name or "all"
 M.W = pick and pick.width or 1920

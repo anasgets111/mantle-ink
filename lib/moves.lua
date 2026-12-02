@@ -22,7 +22,7 @@ local function lerp(a, b, p) return a + (b - a) * p end
 local function seg(t, a, b) return clamp((t - a) / (b - a)) end
 local function io(p) return p < 0.5 and 4 * p ^ 3 or 1 - (-2 * p + 2) ^ 3 / 2 end
 local function out(p) return 1 - (1 - p) ^ 3 end
-M.io, M.out, M.seg = io, out, seg
+M.clamp, M.lerp, M.seg, M.out = clamp, lerp, seg, out
 
 local function mix(p, q, s) return { x = lerp(p.x, q.x, s), y = lerp(p.y, q.y, s), w = lerp(p.w, q.w, s), h = lerp(p.h, q.h, s) } end
 local function drop(cx, cy, d) return { x = cx - d / 2, y = cy - d / 2, w = d, h = d } end

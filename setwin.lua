@@ -20,6 +20,7 @@ local E = require("lib.luaedit")
 local Act = require("lib.act")
 local UD = require("userdir")
 local Scheme = require("scheme")
+local K = require("cards.kit")
 local M = {}
 
 M.W, M.H = 880, 876
@@ -38,7 +39,6 @@ M.SECTIONS = {
 local open = state("settings_open", false)
 local page = state("setwin_page", 1)
 if page:get() > #M.SECTIONS then page:set(1) end -- a page kept from before a section went
-M.open_state = open
 function M.open(section)
     if section then
         for i, s in ipairs(M.SECTIONS) do if s.key == section then page:set(i) end end
@@ -101,7 +101,6 @@ for _, g in ipairs({ "idle_dim", "idle_lock", "idle_suspend" }) do
         return nil, g .. ": whole seconds, 0 for off"
     end
 end
-M.CHECK = CHECK
 
 -- ---------------------------------------------------------------------------------------------
 -- Saving.
@@ -190,7 +189,8 @@ end
 
 -- ---------------------------------------------------------------------------------------------
 -- Drawing helpers.
-local function label(content, x, y, size, o) return Pen.label(pal, content, x, y, size, o) end
+-- The cards' lettering and faint rule (cards/kit.lua), whose palette is this window's (Pal.mid).
+local label, rule = K.text, K.rule
 local function head(content, x, y) return label(content, x, y, 16, { italic = true, opacity = 0.62, width = 300, spacing = 0.3 }) end
 -- A paragraph from its top-left, wrapping at w.
 local function para(content, x, y, w, size, o)
@@ -198,9 +198,6 @@ local function para(content, x, y, w, size, o)
     return rect { width = w, height = o.h or 60, translate = { x = x, y = y }, hittable = false, opacity = o.opacity or 1,
         children = { text { content = content, width = w, wrap = "word", font = Pen.SERIF, italic = o.italic or false, font_size = size,
             line_height = 1.3, foreground = Pen.role(pal, o.role or "pen") } } }
-end
-local function rule(x0, x1, y)
-    return Pen.stroke(pal, x1 + 4, y + 4, Pen.rule(x0, x1, y), { stroke_width = 1.2, opacity = 0.22, taper_start = 24, taper_end = 40 })
 end
 
 -- Every field built this evaluation: { target, value signal }. A window that closes drops its
@@ -306,11 +303,7 @@ end
 function M.build(ctx)
     local S = ctx.S
     FIELDS = {}
-    local faces, hits = {}, {}
-    local function add(f, hs)
-        if f then faces[#faces + 1] = f end
-        for _, h in ipairs(hs or {}) do hits[#hits + 1] = h end
-    end
+    local faces, hits, add = K.collector()
     local function on(i) return computed({ open, page }, function(o, p) return o and p == i end) end
     -- A page's faces in one node, shown only on that page.
     local pages = {}

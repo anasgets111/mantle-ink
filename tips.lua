@@ -1,8 +1,8 @@
 -- Tooltips (SCOPE.md: "a small ink drip naming what is under the pointer"): a small drop hangs off
 -- the stroke under the item the pointer rests on, on a neck, and spreads into a pill holding its
--- name in the pen. It names every stroke item: a bead or its dripped drop (the workspace), each
+-- name in the pen. It names every stroke item: an empty bead (its workspace), each
 -- status glyph (its state and value), the clock (the date), the search glyph, the history mark,
--- each app and each tray item.
+-- the ⊕, the open drop's icons and the system marks (marks.lua's sources).
 --
 -- Timing: it drips DELAY ms after the pointer comes to rest on an item; moving to another item
 -- while one shows (or within REPEAT ms of one folding) moves it there at once, the drop running
@@ -272,8 +272,8 @@ function M.build(o)
     end
     local ink = drop("tip-ink", o.fill, 0)
     local collar = drop("tip-collar", o.paper, M.COLLAR)
-    -- The name, landing once the drop has spread. It keeps the last text while off (a tray item's
-    -- tooltip, an app's name), so its fade is gated (lib/gate.lua), on a node of its own: the slide
+    -- The name, landing once the drop has spread. It keeps the last text while off (a window's
+    -- title, a mark's words), so its fade is gated (lib/gate.lua), on a node of its own: the slide
     -- would hold the gate open.
     local letters = rect {
         id = "tip-letters", width = 0, height = 0, hittable = false,

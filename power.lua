@@ -12,12 +12,11 @@
 -- size, so it doesn't bloom again) showing a question, Cancel and a vermilion blot. Every action
 -- goes through Act.run. Keys: Tab and Enter or Space work the buttons; R and P open the question
 -- (nothing acts on a bare letter); BackSpace goes back from it.
-local G = require("lib.geom")
 local Pal = require("lib.palette")
 local Pen = require("lib.pen")
 local C = require("lib.controls")
 local Act = require("lib.act")
-local P = require("popups")
+local K = require("cards.kit")
 local M = {}
 
 M.W, M.H = 360, 340
@@ -35,9 +34,7 @@ local ASK = {
 -- ctx = { pop, edge, W, H, anchor (the clock's), fill, seen, lock_now (fn(why)), can_lock (boolean) }
 function M.build(ctx)
     local pal = Pal.mid
-    local c = G.card(ctx.edge, ctx.anchor[1], ctx.anchor[2], M.W, M.H, ctx.W, ctx.H, 0.8)
-    local open = ctx.pop:map(function(p) return p == "power" end)
-    local blobs = P.bloom("power", c, open, ctx.fill, ctx.seen)
+    local c, open, blobs = K.card(ctx, "power", M.W, M.H)
     -- The question on screen: "" for the menu, else "reboot" or "poweroff". Named state (`mantle set
     -- power_confirm '"reboot"'` shows it); it goes back to the menu whenever the card closes.
     local ask = state("power_confirm", "")
@@ -71,7 +68,7 @@ function M.build(ctx)
         for _, x in ipairs(hs or {}) do hits[#hits + 1] = x end
     end
     -- Hits first: the card swallows clicks between the buttons, so only a click outside closes it.
-    hits[1] = rect { width = c.w, height = c.h, translate = at, visible = open, on_click = function() end, on_wheel = function() end }
+    hits[1] = K.swallow(c, open)
 
     mfaces[#mfaces + 1] = Pen.label(pal, "Session", 40, 54, 28, { italic = true, width = w - 80 })
     mfaces[#mfaces + 1] = Pen.label(pal, ctx.user or "", w - 40, 56, 17, { italic = true, align = "end", width = 140, opacity = 0.6 })
@@ -105,8 +102,7 @@ function M.build(ctx)
         return rect { width = w, height = M.H, hittable = false,
             opacity = cond:map(function(v) return v and 1 or 0 end), animate = { opacity = Pen.ease(140) }, children = kids }
     end
-    local letters = P.letters("power", open, { rect { width = c.w, height = c.h, translate = at, hittable = false,
-        children = { layer(menu, mfaces), layer(asking, afaces) } } })
+    local letters = K.letters("power", c, open, { layer(menu, mfaces), layer(asking, afaces) })
 
     local function key(k)
         local n = k.name

@@ -33,6 +33,7 @@
 -- Engine: a tapered stroke over trimmed curves leaves stray marks (ENGINE.md), so every trimmed
 -- stroke here is a single `A` arc or a polyline, and no stroke over curves is both tapered and
 -- dashed (a dash cuts the stroke the way a trim does).
+local Pen = require("lib.pen")
 local M = {}
 
 M.H = 30
@@ -263,28 +264,8 @@ local function keyed(cmds, R, sw, k, extra)
     return { P(under), P(over) }
 end
 
--- A smooth curve through points (Catmull-Rom as cubics).
-local function smooth(pts, closed)
-    local c = { Mv(pts[1][1], pts[1][2]) }
-    local n = #pts
-    local function at(i)
-        if closed then return pts[(i - 1) % n + 1] end
-        return pts[math.max(1, math.min(n, i))]
-    end
-    local last = closed and n or n - 1
-    for i = 1, last do
-        local p0, p1, p2, p3 = at(i - 1), at(i), at(i + 1), at(i + 2)
-        c[#c + 1] = Cb(p1[1] + (p2[1] - p0[1]) / 6, p1[2] + (p2[2] - p0[2]) / 6,
-            p2[1] - (p3[1] - p1[1]) / 6, p2[2] - (p3[2] - p1[2]) / 6, p2[1], p2[2])
-    end
-    if closed then c[#c + 1] = Zz() end
-    return c
-end
-
-local function hash(i, s)
-    local x = math.sin(i * 12.9898 + (s or 0) * 78.233) * 43758.5453
-    return x - math.floor(x)
-end
+-- A smooth open curve through points, and the hand's hash: the pen's (lib/pen.lua).
+local smooth, hash = Pen.smooth, Pen.hash
 
 -- A rounded rectangle drawn by hand: clockwise from just right of its top-left corner, once
 -- round and `over` px past the start, wandering `amp` px and drifting out `drift` px, so the pen's

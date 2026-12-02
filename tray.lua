@@ -10,8 +10,8 @@
 --
 -- Clicks: left activates (or opens the menu of an item that is only a menu), right opens its menu
 -- as an ink card (or asks the app for its own when it exports none), middle is the secondary
--- action, the wheel scrolls it. Each goes through Act.run, with the item's centre on the stroke as
--- the screen point. `menu_will_show` only tells the app its menu is opening, so it can fill it, and
+-- action, the wheel scrolls it. Each goes through Act.run, with the drawer mark's centre (the card's
+-- anchor without one) as the screen point. `menu_will_show` only tells the app its menu is opening, so it can fill it, and
 -- goes direct.
 --
 -- The list card (pop "trays") blooms from the drawer mark: a row per item, its one-ink icon, its name
@@ -77,24 +77,17 @@ local function open_menu(e)
     mantle.tray:menu_will_show(e.id, 0)
     pop:set("tray")
 end
-M.open_menu = open_menu
 
--- A click with `button` on entry e, its centre at (x, y) on the screen.
-function M.click(e, button, x, y)
+-- What a click with `button` asks of entry e's app, the point (x, y) on the screen: left activates,
+-- right asks for the app's own menu, middle is the secondary action. The list card opens an ink menu
+-- itself (`menu_of`) before it gets here.
+local function click(e, button, x, y)
     if not e then return end
     x, y = math.floor(x + 0.5), math.floor(y + 0.5)
     local name = e.name ~= "" and e.name or "item"
     if button == "left" then
-        if e.is_menu then
-            if e.menu then return open_menu(e) end
-            return Act.run("tray.menu " .. name, function() mantle.tray:context_menu(e.id, x, y) end)
-        end
         return Act.run("tray.activate " .. name, function() mantle.tray:activate(e.id, x, y) end)
     elseif button == "right" then
-        if e.menu then
-            if pop:get() == "tray" and menu:get().id == e.id then return pop:set("") end
-            return open_menu(e)
-        end
         return Act.run("tray.menu " .. name, function() mantle.tray:context_menu(e.id, x, y) end)
     elseif button == "middle" then
         return Act.run("tray.secondary " .. name, function() mantle.tray:secondary_activate(e.id, x, y) end)
@@ -103,7 +96,7 @@ end
 
 -- The wheel on entry e: whole notches only, the fraction carried (a touchpad sends parts).
 local carry = {}
-function M.wheel(e, steps)
+local function wheel(e, steps)
     if not e then return end
     local c = (carry[e.id] or 0) + steps
     local whole = c >= 0 and math.floor(c) or math.ceil(c)
@@ -112,8 +105,6 @@ function M.wheel(e, steps)
     Act.run("tray.scroll " .. (e.name ~= "" and e.name or "item") .. " " .. whole,
         function() mantle.tray:scroll(e.id, math.tointeger(whole) --[[@as integer]], "vertical") end)
 end
-
-function M.tip(e) return e and e.tip or "" end
 
 -- ---------------------------------------------------------------------------------------------
 -- The menu card
@@ -177,12 +168,12 @@ local function select(_, row)
     pop:set("")
 end
 
--- The card, its blobs, faces and hits. ctx: { edge, W, H, fill, seen, at = fn(id) -> x, y or nil:
--- where the item sits on the stroke }.
+-- The card, its blobs, faces and hits. ctx: { edge, W, H, fill, seen, at = fn() -> x, y or nil:
+-- the drawer mark's centre }.
 function M.menu(ctx)
     local open = pop:map(function(p) return p == "tray" end)
-    local card = computed({ menu, level, open }, function(mo, l)
-        local x, y = ctx.at(mo.id)
+    local card = computed({ menu, level, open }, function(_, l)
+        local x, y = ctx.at()
         if not x then x, y = ctx.W / 2, ctx.H / 2 end
         local n = math.max(1, math.min(M.ROWS, #l.rows))
         local extra = #l.rows > M.ROWS and RANGE_H or 0
@@ -257,7 +248,7 @@ function M.card(ctx)
         if e.menu then return open_menu(e) end
         local x, y = point()
         pop:set("")
-        M.click(e, "right", x, y)
+        click(e, "right", x, y)
     end
     add(C.rows { id = "tray-list", pal = K.pal, items = win.items, window = win, selected = 0, move_selects = false,
         max = M.ROWS, row_h = M.LIST_RH, size = 19, box = { x = 4, y = M.TOP - 6, w = w - 30, h = M.ROWS * M.LIST_RH },
@@ -284,16 +275,16 @@ function M.card(ctx)
             local x, y = point()
             if r.item.is_menu then return menu_of(r.item) end
             pop:set("")
-            M.click(r.item, "left", x, y)
+            click(r.item, "left", x, y)
         end,
         on_alt = function(_, r, button)
             local x, y = point()
             if button == "right" then return menu_of(r.item) end
-            if button == "middle" then M.click(r.item, "middle", x, y) end
+            if button == "middle" then click(r.item, "middle", x, y) end
         end,
         on_wheel = function(_, steps, i)
             local r = (win.items:get() or {})[i]
-            if r then M.wheel(r.item, steps) end
+            if r then wheel(r.item, steps) end
         end })
     -- The ›: its own hit area on each row that has a menu, over the row's.
     for i = 1, M.ROWS do
@@ -304,7 +295,6 @@ function M.card(ctx)
     end
     faces[#faces + 1] = K.text(win.range, w - 30, M.TOP - 6 + M.ROWS * M.LIST_RH + 14, 15,
         { italic = true, align = "end", width = 140, opacity = 0.55 })
-    M.list_win = win
     return { blobs = blobs, card = c, open = open, letters = K.letters_at("trays", c, open, faces),
         hits = { K.hits_at(c, open, w, 1, hits) } }
 end

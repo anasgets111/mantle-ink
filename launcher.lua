@@ -63,7 +63,7 @@ local FAKE = {
         { key = "dry", name = "Dry Now" } } },
 }
 
-local function trim(s) return Se.trim(s) end
+local trim = Se.trim
 local function copy(t) local o = {}; for k, v in pairs(t or {}) do o[k] = v end; return o end
 
 -- ctx: pop (state), edge, W, H, anchor ({ x, y }: the search glyph), fill (signal), seen (table).

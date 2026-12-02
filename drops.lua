@@ -54,11 +54,9 @@ local icon_press = state("ws_icon_press", 0)
 local by_ptr = state("drops_by_ptr", false)
 
 local function key(e) return e.k end
-local function pill(r, fill, extra)
-    local n = { width = r.w, height = r.h, translate = { x = r.x, y = r.y }, radius = 8192, background = fill,
+local function pill(r, fill)
+    return rect { width = r.w, height = r.h, translate = { x = r.x, y = r.y }, radius = 8192, background = fill,
         animate = { width = MOVE, height = MOVE, translate = MOVE, background = COLOUR } }
-    for k, v in pairs(extra or {}) do n[k] = v end
-    return rect(n)
 end
 
 -- Where entry e's bead sits on `edge`, in frame pixels, and its small drop relative to it.

@@ -28,7 +28,6 @@ local function path()
     if xdg and xdg:sub(1, 1) == "/" then return xdg .. "/ink/weather.json" end
     return "~/.cache/ink/weather.json"
 end
-M.path = path
 
 ---@type { city: string, lat: string, lon: string, key: string }?
 local place = nil -- { city, lat, lon, key } from the settings, or nil

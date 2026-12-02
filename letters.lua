@@ -30,7 +30,6 @@ local function search()
         },
     }
 end
-M.search = search
 
 -- The status glyphs as the stroke shows them: volume, network, battery. `st` holds the states
 -- (Gl.live()) and `beat` (a signal: each new value replays the battery's run-dry shiver).

@@ -333,6 +333,9 @@ local NOTES = NT.build { edge = REST_EDGE, on_screen = I.edge, W = W, H = H, pal
     osd_card = osd_card }
 for _, node in ipairs(NOTES.ink) do blobs[#blobs + 1] = node end
 
+-- The stroke's own hit areas' hovers, for the tooltips and the lettering's touch.
+local hv = { clock = hover("hit-clock"), glyphs = hover("hit-glyphs"), search = hover("hit-search") }
+
 -- Tooltips (tips.lua): a small drip naming the stroke item under the pointer, from the hit areas'
 -- hovers (and the status glyphs' pointer); never while a popup is open, the ink moves or a reply is
 -- typed.
@@ -340,7 +343,7 @@ local TIP = Tips.build { edge = REST_EDGE, on_screen = I.edge, W = W, H = H, fil
     block = computed({ pop, tick, NOTES.typing, WS.drag }, function(p, _, t, d) return p ~= "" or playing() or t == true or d ~= false end),
     sources = (function()
         local s = Tips.stroke_sources { edge = REST_EDGE, W = W, H = H, status = STATUS, quiet = qs.quiet,
-            hv = { clock = hover("hit-clock"), search = hover("hit-search"), glyphs = hover("hit-glyphs") },
+            hv = hv,
             glyphs_ptr = pointer("hit-glyphs"), mark_hover = hover("notes-mark"),
             mark_at = function() return NT.mark_at(REST_EDGE, W, H) end }
         for _, x in ipairs(MARKS.sources) do s[#s + 1] = x end
@@ -369,7 +372,6 @@ local paper_collar = rect {
 }
 
 -- Lettering, after the ink.
-local hv = { clock = hover("hit-clock"), glyphs = hover("hit-glyphs"), search = hover("hit-search") }
 local fx = {
     clock_hover = hv.clock, clock_pressed = press:map(function(p) return p == "clock" end),
     search_hover = hv.search, search_pressed = press:map(function(p) return p == "search" end),

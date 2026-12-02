@@ -47,7 +47,6 @@ M.recording = computed({ recorder.running:map(function(r) return r == true end, 
     if Act.dry then return d == true end
     return r == true
 end, false)
-M.started_at = recorder.started_at
 
 -- A string as one shell word, for the dry log (so its line can be run as it is).
 local function q(s)
@@ -173,7 +172,6 @@ function M.card(o)
     card_now = card
     local blobs = P.bloom("capture", card, open, o.fill, o.seen)
     local faces, hits, add = K.collector()
-    hits[1] = rect { width = M.W, height = M.H, visible = open, on_click = function() end, on_wheel = function() end }
     faces[#faces + 1] = K.title("Capture", 30, 40, 24, { width = M.W - 60 })
     local rows = {
         { text = "Whole screen", detail = "copied too", kind = "screen" },
@@ -186,10 +184,8 @@ function M.card(o)
     faces[#faces + 1] = K.rule(30, M.W - 30, y)
     add(C.toggle { id = "capture-rec", pal = K.pal, value = M.recording, label = "Recording", visible = open,
         box = { x = 40, y = y + 8, w = M.W - 70, h = 52 }, on_change = function(v) M.record(v) end })
-    local pos = card:map(function(c) return { x = c.x, y = c.y } end)
-    return { blobs = blobs, card = card, open = open,
-        letters = P.letters("capture", open, { rect { width = 0, height = 0, translate = pos, hittable = false, children = faces } }),
-        hits = { rect { width = 0, height = 0, translate = pos, visible = open, children = hits } },
+    return { blobs = blobs, card = card, open = open, letters = K.letters_at("capture", card, open, faces),
+        hits = { K.hits_at(card, open, M.W, M.H, hits) },
         key = function(_) return false end }
 end
 

@@ -8,7 +8,6 @@
 -- close list replays each, while a reload that rebuilds the same list continues the run on screen.
 local Mv = require("lib.moves")
 local Pal = require("lib.palette")
-local Gl = require("lib.glyphs")
 local Lt = require("letters")
 local Gate = require("lib.gate")
 local P = {}
@@ -16,12 +15,8 @@ local P = {}
 -- stroke. A closed popup is invisible, so its colours fade on the plain entry (COLOUR) even at
 -- start.
 local PEN = Lt.PEN
-local function pen(alpha) return Pal.role(Lt.pal, "pen", alpha) end
 
-local function clamp(v, a, b) return math.max(a or 0, math.min(b or 1, v)) end
-local function lerp(a, b, p) return a + (b - a) * p end
-local function seg(t, a, b) return clamp((t - a) / (b - a)) end
-local function out(p) return 1 - (1 - p) ^ 3 end
+local clamp, lerp, seg, out = Mv.clamp, Mv.lerp, Mv.seg, Mv.out
 local function copy(t) local o = {}; for k, v in pairs(t) do o[k] = v end; return o end
 
 -- Seconds. A bloom has spread by SPREAD and its ring has settled by OPEN_T; a drip has spread by
@@ -521,101 +516,6 @@ function P.calendar(c, S)
         return true
     end
     return kids, hits, key
-end
-
-
--- ---------------------------------------------------------------------------------------------
--- Quick settings, from the status glyphs: the volume as ink standing in a paper drop, the network,
--- the battery and a quiet-hours switch. The wheel anywhere on the card or Up/Down move the volume,
--- a press in the drop sets it, a click or Space flips the switch.
-
-P.QS_W, P.QS_H = 400, 300
--- The volume drop, card-local: a tip and a round bowl in one outline, `d` wide and `h` tall, its
--- bowl centred on (cx, cy).
-local DROP = { cx = 88, cy = 166, d = 116, h = 196 }
-local TEARDROP = { { op = "M", points = { 58, 0 } }, { op = "C", points = { 66, 30, 116, 86, 116, 138 } },
-    { op = "C", points = { 116, 170, 90, 196, 58, 196 } }, { op = "C", points = { 26, 196, 0, 170, 0, 138 } },
-    { op = "C", points = { 0, 86, 50, 30, 58, 0 } }, { op = "Z", points = {} } }
-
--- `S`: open, volume, net_name, battery (signals), status (the glyphs' states, Gl.live()),
--- set_volume (function), quiet and press (states), fill (the ink's fill, a signal). Returns the
--- lettering, the hit areas and the key handler.
-function P.qs(c, S)
-    local w, h = c.w, c.h
-    local r = DROP.d / 2
-    local top = DROP.cy + r - DROP.h
-    local function nudge(d) S.set_volume(math.max(0, math.min(1, S.volume:get() + d))) end
-    local hov_drop, hov_quiet = hover("qs-drop"), hover("qs-quiet")
-    -- The ink stands in the drop to the volume's height, tip and all; above it the drop is paper.
-    -- Both halves are cut by the one outline, so no paper rims the ink.
-    local level = { duration = 280, easing = "out_cubic" }
-    local drop = rect {
-        width = DROP.d, height = DROP.h, translate = { x = DROP.cx - r, y = top }, origin = { x = 0.5, y = 0.6 },
-        scale = computed({ hov_drop, S.press }, function(hv, p) return p == "drop" and 0.97 or (hv and 1.03 or 1) end),
-        shape = { commands = TEARDROP }, clip = "rounded", border_width = 1.4, border_color = pen("99"),
-        animate = { scale = { duration = 120, easing = "out_quad" }, border_color = COLOUR },
-        children = {
-            rect { width = DROP.d, background = PEN, animate = { height = level, background = COLOUR },
-                height = S.volume:map(function(v) return DROP.h * (1 - v) + 0.5 end) },
-            rect { width = DROP.d, background = S.fill, animate = { height = level, translate = level, background = COLOUR },
-                height = S.volume:map(function(v) return DROP.h * v end),
-                translate = S.volume:map(function(v) return { x = 0, y = DROP.h * (1 - v) } end) },
-        },
-    }
-    local pct = S.volume:map(function(v) return string.format("%d %%", math.floor(v * 100 + 0.5)) end)
-    local quiet_on = S.quiet:map(function(q) return q end)
-    -- The switch's colours change when it flips (160 ms; the knob snaps) and when the palette turns.
-    local SWITCH, KNOB = Pal.entry({ duration = 160, easing = "out_quad" }), Pal.entry()
-    local kids = {
-        drop,
-        P.label(pct, DROP.cx, DROP.cy + r + 32, 22, { align = "center", width = 120, spacing = 0.6 }),
-        P.label("Settings", 180, 62, 30, { italic = true, width = 200 }), -- the drop is the volume
-        rect { width = w - 216, height = 1.4, background = PEN, opacity = 0.22, translate = { x = 180, y = 96 },
-            animate = { background = COLOUR } },
-        -- The stroke's own glyphs (lib/glyphs.lua), on the card.
-        rect { width = 40, height = 30, translate = { x = 180, y = 121 },
-            children = { Gl.network(S.status.network, Lt.pal, { fade = Lt.GLYPH_FADE }) } },
-        P.label(S.net_name, 230, 136, 22, { width = 150 }),
-        rect { width = 40, height = 30, translate = { x = 180, y = 169 },
-            children = { Gl.battery(S.status.battery, Lt.pal, { fade = Lt.GLYPH_FADE }) } },
-        P.label(S.battery:map(function(b) return string.format("%d %%", math.floor(b * 100 + 0.5)) end), 230, 184, 22, { width = 150 }),
-        P.label("Quiet hours", 180, 240, 22, { width = 140, opacity = 0.9 }),
-        -- The switch: a paper outline, its knob slides and fills when on.
-        rect { width = 46, height = 26, radius = 13, border_width = 2, border_color = PEN, translate = { x = 320, y = 227 },
-            scale = computed({ hov_quiet, S.press }, function(hv, p) return p == "quiet" and 0.94 or (hv and 1.06 or 1) end),
-            origin = { x = 0.5, y = 0.5 },
-            animate = { scale = { duration = 120, easing = "out_quad" }, background = SWITCH, border_color = COLOUR },
-            background = computed({ quiet_on, Lt.pal }, function(q, p) return q and p.pen or p.pen .. "00" end),
-            children = { rect { width = 16, height = 16, radius = 8, translate = quiet_on:map(function(q) return { x = q and 25 or 5, y = 5 } end),
-                background = computed({ quiet_on, S.fill, PEN }, function(q, f, pn) return q and f or pn end),
-                animate = { translate = { duration = 180, easing = "out_back" }, background = KNOB } } } },
-    }
-    local function wheel(_, steps) nudge(steps > 0 and 0.05 or -0.05) end
-    local hits = {
-        rect { width = w, height = h, translate = { x = c.x, y = c.y }, visible = S.open, on_click = function() end, on_wheel = wheel },
-        rect { width = DROP.d, height = DROP.h, translate = { x = c.x + DROP.cx - r, y = c.y + top }, visible = S.open,
-            hover = hov_drop, on_wheel = wheel,
-            on_press = function(_, _, ptr)
-                S.press:set("drop")
-                -- The pointer is node-local: the level goes where it presses.
-                if ptr then S.set_volume(math.max(0, math.min(1, 1 - ptr.y / DROP.h))) end
-            end,
-            on_hover = function(inside) if not inside and S.press:get() == "drop" then S.press:set("") end end,
-            on_click = function() S.press:set("") end },
-        rect { width = w - 196, height = 40, translate = { x = c.x + 176, y = c.y + 220 }, visible = S.open, hover = hov_quiet,
-            on_press = function() S.press:set("quiet") end,
-            on_hover = function(inside) if not inside and S.press:get() == "quiet" then S.press:set("") end end,
-            on_click = function() S.press:set(""); S.quiet:set(not S.quiet:get()) end, on_wheel = wheel },
-    }
-    local function key(k)
-        if k.name == "Up" or k.name == "Right" then nudge(0.05)
-        elseif k.name == "Down" or k.name == "Left" then nudge(-0.05)
-        elseif k.name == "space" or k.name == "Return" then S.quiet:set(not S.quiet:get())
-        else return false end
-        return true
-    end
-    local card = rect { width = w, height = h, translate = { x = c.x, y = c.y }, children = kids }
-    return { card }, hits, key
 end
 
 return P

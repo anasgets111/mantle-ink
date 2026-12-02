@@ -180,23 +180,19 @@ function M.letters(edge, W, H)
 end
 
 -- Where each popup leaves the stroke: the calendar at the clock, quick settings at the glyphs, the
--- launcher at its search glyph, notifications clear of the workspace drops (M.note_anchor).
-function M.anchors(edge, W, H, n)
+-- launcher at its search glyph. (Notifications leave from M.note_anchor, clear of the beads.)
+function M.anchors(edge, W, H)
     local L, b = M.letters(edge, W, H), M.stroke(edge, W, H)
     local cx, cy = b.x + b.w / 2, b.y + b.h / 2
-    local note = { M.note_anchor(edge, n or 1, W, H) }
     if edge == "left" then
-        return { cal = { cx, L.clock.y }, qs = { cx, L.glyphs.y + 59 }, launch = { cx, L.search.y }, note = note }
+        return { cal = { cx, L.clock.y }, qs = { cx, L.glyphs.y + 59 }, launch = { cx, L.search.y } }
     end
-    if edge == "bottom" then
-        return { cal = { L.clock.x, cy }, qs = { L.glyphs.x + 72, cy }, launch = { L.search.x, cy }, note = note }
-    end
-    return { cal = { L.clock.x, cy }, qs = { L.glyphs.x + 72, cy }, launch = { L.search.x, cy }, note = note }
+    return { cal = { L.clock.x, cy }, qs = { L.glyphs.x + 72, cy }, launch = { L.search.x, cy } }
 end
 
 -- The notification's anchor with `n` workspaces. On the dock it sits between the last bead and the
 -- search glyph, which stay put whatever the count. On the bar it waits at its place (x 560) until
--- the beads come near; on the rail it always follows them (the apps and tray need the rail's middle,
+-- the beads come near; on the rail it always follows them (the marks' run below it stops at its neck,
 -- M.strip). Either way it keeps NOTE_CLEAR px past the last bead: its card opens after it (M.card's
 -- `after`), so the card's near side stays 8 px clear of the last drop (radius 12, 16 when active,
 -- with the 2.5 px paper collar) and the neck (radius 25) clear of the last bead's swell.
@@ -219,7 +215,7 @@ end
 --         which follows the beads (M.note_anchor)
 --   dock  from just past the history mark, growing right: the dock's own length grows with it
 --         (`xr`), up to 24 px short of the screen's edge
-M.STRIP = { gap = 14, icon = 24, neck = 34, mgap = 4 }
+M.STRIP = { neck = 34, mgap = 4 }
 
 -- The run's room on `edge` with `n` slots of beads (the folded run, the ⊕ included), along the
 -- stroke: from `a` to `b` (frame px), and which end it is held to ("b": it grows towards `a`; "a":
