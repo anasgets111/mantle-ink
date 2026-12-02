@@ -29,7 +29,7 @@ out until the owner asks for it.
 | Media | A card with cover art (fetched with curl) |
 | Wi-Fi | Full: list, join with a password, forget, on/off, VPN |
 | Bluetooth | Full: on/off, connect, scan, pair with PIN prompts |
-| Audio | Full: mute, output and mic choice, mic volume, per-app volume |
+| Audio | Full: mute, output and mic choice by port (speakers or headphones, internal or headset mic), mic volume, per-app volume |
 | Quick settings | Brightness, airplane mode, keyboard backlight, dark mode (sets the system's colour scheme, as the default config did; asked for 2026-12-01) |
 | System stats | A card |
 | Phone | KDE Connect card |

@@ -1,9 +1,14 @@
 -- The sound card, a page of quick settings, in two columns: the output on the left and the
--- microphone on the right, each a volume, a mute switch and its devices as list rows (the row with
--- the drop is the default; picking another makes it so). Below, one volume per app playing.
+-- microphone on the right, each a volume, a mute switch and list rows of where the sound goes or
+-- comes from (the row with the drop is in use; picking another makes it so). Below, one volume per
+-- app playing.
 --
--- Rows are slots of the device lists in PipeWire's order; a pick acts on the row's node id, read
--- when clicked. Every call that changes the machine goes through Act.run; volumes are paced to one
+-- Rows: a device on a card with ports of its direction (a laptop's one input device that is both
+-- the internal and the headset microphone, or speakers and headphones) shows a row per port the
+-- active profile offers and PipeWire doesn't report unplugged, named by the port; a pick makes the
+-- device the default and routes the card to that port. A device without ports (a virtual one) is
+-- one row, named by the device. With more than one device, a port row carries its device's name as
+-- the detail. Rows are slots in PipeWire's order; a pick acts on the ids the row carries. Every call that changes the machine goes through Act.run; volumes are paced to one
 -- write per 90 ms while dragged.
 local C = require("lib.controls")
 local Act = require("lib.act")
@@ -16,6 +21,32 @@ local APPS = 4
 local COL = 320
 
 local function active(list) return K.find(list, function(d) return d.active end) end
+
+-- The rows for `field` ("sinks" or "sources") of audio state `a`: { text, detail?, id, card?,
+-- port?, on } with `on` true for the default device's active port (or the default device).
+local function rows_of(a, field)
+    local dir = field == "sinks" and "output" or "input"
+    local cards = {}
+    for _, cd in ipairs(a.cards or {}) do cards[cd.device] = cd end
+    local devs, out = a[field] or {}, {}
+    for _, d in ipairs(devs) do
+        local cd, ports = d.card and cards[d.card], {}
+        for _, pt in ipairs(cd and cd.ports or {}) do
+            local offered = false
+            for _, pi in ipairs(pt.profiles or {}) do if pi == cd.active then offered = true end end
+            if pt.direction == dir and pt.available and offered then ports[#ports + 1] = pt end
+        end
+        if #ports == 0 then
+            out[#out + 1] = { text = K.short(d.name, 26), id = d.id, on = d.active }
+        else
+            for _, pt in ipairs(ports) do
+                out[#out + 1] = { text = K.short(pt.description, 26), detail = #devs > 1 and K.short(d.name, 14) or nil,
+                    id = d.id, card = cd.device, port = pt.index, on = d.active and pt.active }
+            end
+        end
+    end
+    return out
+end
 
 function M.build(ctx)
     local au = mantle.audio
@@ -51,21 +82,29 @@ function M.build(ctx)
         end, { every = 90 })
         add(C.slider { id = "au-" .. tag .. "-vol", pal = K.pal, value = level, on_change = set_level, name = title .. " volume",
             box = { x = x0, y = 146, w = COL, h = 48 }, at = at, visible = open })
-        local items = list:map(function(l)
+        local all = au:map(function(a) return rows_of(a, field) end, {})
+        local items = all:map(function(l)
             local out = {}
-            for i = 1, math.min(#l, DEV_ROWS) do out[i] = { text = K.short(l[i].name, 26), id = l[i].id } end
+            for i = 1, math.min(#l, DEV_ROWS) do out[i] = l[i] end
             return out
         end)
-        local sel, set_sel = K.echo(tag .. "_sel", list:map(function(l)
-            local _, i = active(l)
-            return (i and i <= DEV_ROWS) and i or 0
+        local sel, set_sel = K.echo(tag .. "_sel", items:map(function(l)
+            for i, r in ipairs(l) do if r.on then return i end end
+            return 0
         end), function() end)
         add(C.rows { id = "au-" .. tag .. "-list", pal = K.pal, items = items, selected = sel, max = DEV_ROWS, row_h = RH,
             size = 18, rules = false, box = { x = x0 - 36, y = 204, w = COL + 36, h = DEV_ROWS * RH }, at = at, visible = open,
+            detail_max = 120,
             on_select = function(i, e)
                 set_sel(i)
-                local name = field == "sinks" and "set_default_sink" or "set_default_source"
-                Act.run(tag .. ".default " .. e.id, function() au[name](au, e.id) end)
+                local d = K.find(list:get() or {}, function(x) return x.id == e.id end)
+                if d and not d.active then
+                    local name = field == "sinks" and "set_default_sink" or "set_default_source"
+                    Act.run(tag .. ".default " .. e.id, function() au[name](au, e.id) end)
+                end
+                if e.port and not e.on then
+                    Act.run(tag .. ".port " .. e.card .. " " .. e.port, function() au:set_port(e.card, e.port) end)
+                end
             end })
         faces[#faces + 1] = K.text(items:map(function(l) return #l == 0 and "None found" or "" end), x0, 204 + RH / 2, 18,
             { italic = true, opacity = 0.55 })
