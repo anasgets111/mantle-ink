@@ -12,7 +12,9 @@
 --   updates  an arrow into a tray and the count, while there are updates; a click opens the
 --            updates card (pop "updates", the cards slice's cards/updates.lua)
 --   caps     an outlined arrow over a bar, while Caps Lock is on
---   camera, mic, screen   while an app uses the camera, the microphone or shares the screen
+--   camera, mic, screen   while an app uses the camera, the microphone or shares the screen. A
+--            click on the mic mark mutes the default microphone (or unmutes it); muted, the mic
+--            is struck through
 --
 -- All in the pen, none in vermilion but the drawer's call. Vermilion is for warnings (an urgent workspace, a critical
 -- battery): something to act on now. A camera or microphone in use is nearly always a call the
@@ -30,7 +32,8 @@
 --
 -- Keys of the faces' list and hover names are the kinds above, fixed strings. A dry shell takes
 -- stand-ins from `mantle set marks_fake '{...}'` (caps, layout = "Arabic (Egypt)", camera, mic,
--- screen = lists of app names, updates = n, recording, weather = { code, is_day, temp }).
+-- screen = lists of app names, mic_muted, updates = n, recording, weather = { code, is_day, temp });
+-- there a click on the mic mark flips the stand-in `mic_muted`.
 local G = require("lib.geom")
 local Pal = require("lib.palette")
 local Gl = require("lib.glyphs")
@@ -52,9 +55,22 @@ local TOUCH = { duration = 120, easing = "out_quad" }
 M.KINDS = { "tray", "capture", "layout", "weather", "updates", "caps", "camera", "mic", "screen" }
 local PRIO = { updates = 5, layout = 4, weather = 2, capture = 1 }
 local MUST = { tray = true, caps = true, camera = true, mic = true, screen = true }
-local CLICKS = { tray = true, layout = true, updates = true, capture = true }
+local CLICKS = { tray = true, layout = true, updates = true, capture = true, mic = true }
 
+---@type StateSignal<table|false>
 local fake = state("marks_fake", false)
+
+-- The default microphone (mantle.audio's active source), or false, and whether it is muted (a dry
+-- shell's stand-in `mic_muted` wins).
+local function mic_dev(a)
+    for _, d in ipairs(a and a.sources or {}) do if d.active then return d end end
+    return false
+end
+local mic_muted = computed({ mantle.audio:map(function(a) return a end, false), fake }, function(a, f)
+    if Act.dry and type(f) == "table" and f.mic_muted ~= nil then return f.mic_muted == true end
+    local d = mic_dev(a)
+    return d ~= false and d.muted == true
+end)
 local pop = state("pop", "")
 
 -- ---------------------------------------------------------------------------------------------
@@ -92,8 +108,8 @@ end
 -- ---------------------------------------------------------------------------------------------
 -- The model
 
--- The tooltip's words for mark `k` showing `v`.
-local function words(k, v, wtip)
+-- The tooltip's words for mark `k` showing `v` (`muted`: the default microphone is muted).
+local function words(k, v, wtip, muted)
     local function list(l) return table.concat(l, ", ") end
     if k == "caps" then return "Caps Lock on" end
     if k == "tray" then
@@ -102,7 +118,10 @@ local function words(k, v, wtip)
         return t
     end
     if k == "camera" then return "Camera in use  ·  " .. list(v) end
-    if k == "mic" then return "Microphone in use  ·  " .. list(v) end
+    if k == "mic" then
+        return (muted and "Microphone muted  ·  " or "Microphone in use  ·  ") .. list(v)
+            .. (muted and "  ·  click to unmute" or "  ·  click to mute")
+    end
     if k == "screen" then return "Screen shared  ·  " .. list(v) end
     if k == "layout" then return v.desc .. "  ·  click to switch" end
     if k == "updates" then
@@ -244,6 +263,12 @@ local function mic()
         P { commands = K.rrect(11.8, 4.2, 18.2, 16.8, 3.2), fill = r.pen },
         P { commands = { Ar(15, 12.6, 6.4, 8, 164) }, stroke = r.pen, stroke_width = 1.8 },
         P { commands = { Mv(15, 19), Ln(15, 23.6), Mv(11.2, 24.2), Ln(18.8, 24.2) }, stroke = r.pen, stroke_width = 1.8 },
+        -- Muted: struck through, keyed in the ink's body so the stroke cuts the mic.
+        rect { width = 30, height = 30, hittable = false, opacity = mic_muted:map(function(m) return m and 1 or 0 end),
+            animate = { opacity = TOUCH }, children = {
+                P { commands = { Mv(6, 25), Ln(24, 5) }, stroke = r.body, stroke_width = 4.6 },
+                P { commands = { Mv(6, 25), Ln(24, 5) }, stroke = r.pen, stroke_width = 1.9 },
+            } },
     })
 end
 
@@ -414,6 +439,17 @@ local function click(k)
         pop:set(pop:get() == "capture" and "" or "capture")
     elseif k == "tray" then
         pop:set(pop:get() == "trays" and "" or "trays")
+    elseif k == "mic" then
+        local f = fake:get()
+        if Act.dry and type(f) == "table" and f.mic then
+            local n = {}
+            for a, b in pairs(f) do n[a] = b end
+            n.mic_muted = not mic_muted:get()
+            fake:set(n)
+            return
+        end
+        local d, v = mic_dev(mantle.audio:get()), not mic_muted:get()
+        if d then Act.run("mic.mute " .. tostring(v), function() mantle.audio:set_muted(d.id, v) end) end
     end
 end
 
@@ -458,9 +494,9 @@ function M.build(o)
             end,
         }
         out.sources[#out.sources + 1] = { name = "mark-" .. k, hover = h,
-            info = computed({ e, M.weather_tip }, function(x, wt)
+            info = computed({ e, M.weather_tip, mic_muted }, function(x, wt, mm)
                 if not x then return false end
-                return { text = words(k, x.v, wt), x = x.x, y = x.y }
+                return { text = words(k, x.v, wt, mm), x = x.x, y = x.y }
             end, false) }
     end
 

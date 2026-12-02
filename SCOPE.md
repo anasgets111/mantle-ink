@@ -13,7 +13,7 @@ out until the owner asks for it.
 | Apps | Not on the stroke (2026-12-01): running apps show in their workspace's drop; the launcher launches |
 | Tray | One mark on the stroke (vermilion when an item asks for attention) opening a card of the items, their menus as ink popups (2026-12-01) |
 | Keyboard | Layout and Caps Lock |
-| Privacy | Marks while the camera, microphone or screen sharing is in use |
+| Privacy | Marks while the camera, microphone or screen sharing is in use; a click on the microphone mark mutes it (struck through), again unmutes |
 | Updates | A count, a card listing them, install from the card |
 | Weather | On the stroke (a city the owner sets; no IP lookup) |
 | Recording | A mark while recording |
