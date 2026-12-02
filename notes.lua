@@ -53,7 +53,7 @@ local stack = state("notes_stack", {})
 ---@type StateSignal<table<string, true>|false>
 local seen = state("notes_seen", false)
 local replying = state("notes_reply", "") -- the key of the card being replied to
-local pop = state("pop", "")
+local pop = state("modal", "")
 
 -- The muted apps, by app name. In a bed (INK_DRY) the file lives in the checkout's build/, so a
 -- test never mutes an app on the live desktop.
@@ -638,8 +638,8 @@ function N.build(o)
     -- The stack's controls leave the Tab order while it yields, and while the launcher is open
     -- wherever it hangs: its field holds the keyboard, and any named control on the stage would take
     -- Tab from it. The stack itself stays (it dries only where the launcher's card meets it).
-    buttons_on = computed({ yielding, pop }, function(y, p) return not y and p ~= "launch" end)
-    pop:on_change(function(p) if p == "launch" then replying:set("") end end)
+    buttons_on = computed({ yielding, pop }, function(y, p) return not y and p ~= "launcher" end)
+    pop:on_change(function(p) if p == "launcher" then replying:set("") end end)
 
     -- The server's DND follows quiet hours; muted apps are told again on every evaluation.
     local function apply_quiet(q)

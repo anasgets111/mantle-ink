@@ -1,4 +1,4 @@
--- The launcher: a card blooming from the search glyph on the stroke (or `mantle toggle pop launch`
+-- The launcher: a card blooming from the search glyph on the stroke (or `mantle toggle modal launcher`
 -- from a keybind), with a field, a strip of modes, the results as the controls' rows (lib/controls.lua's
 -- C.rows: hairline rules, the selection a drop in the margin) with each app's icon in one ink
 -- (lib/icons.lua), and a line saying what Return will do.
@@ -71,7 +71,7 @@ local function copy(t) local o = {}; for k, v in pairs(t or {}) do o[k] = v end;
 function M.build(ctx)
     local pop = ctx.pop
     local c = G.card(ctx.edge, ctx.anchor[1], ctx.anchor[2], M.W, M.H, ctx.W, ctx.H)
-    local open = pop:map(function(p) return p == "launch" end)
+    local open = pop:map(function(p) return p == "launcher" end)
     local blobs = P.bloom("launch", c, open, ctx.fill, ctx.seen)
     local pal = Pal.mid
     local at = { x = c.x, y = c.y }
@@ -235,7 +235,7 @@ function M.build(ctx)
         set_mode("search")
     end
     pop:on_change(function(cur)
-        if cur == "launch" then
+        if cur == "launcher" then
             reset()
             fetch_rates()
         end

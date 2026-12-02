@@ -93,7 +93,7 @@ local function raw(id)
     for _, it in ipairs((mantle.tray:get() or {}).items or {}) do if it.id == id then return it end end
 end
 
-local pop = state("pop", "")
+local pop = state("modal", "")
 -- The open menu: the item's id and the path of submenu ids into it.
 local menu = state("tray_menu", { id = "", path = {} })
 

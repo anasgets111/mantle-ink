@@ -44,7 +44,7 @@ end
 function M.cache_path(url) return M.ART_DIR .. "/" .. fnv(url) .. ".art" end
 
 -- The player to show, from an mpris payload and the picked id.
-local function choose(mp, picked)
+function M.choose(mp, picked)
     local ps = (mp and mp.players) or {}
     if picked ~= "" then
         for _, p in ipairs(ps) do if p.id == picked then return p end end
@@ -117,7 +117,7 @@ function M.build(ctx)
     local w = M.W
 
     local picked = state("media_pick", "")
-    local player = computed({ mp, picked }, function(m, p) return choose(m, p) end, false)
+    local player = computed({ mp, picked }, function(m, p) return M.choose(m, p) end, false)
     local has = player:map(function(p) return p ~= false end)
     local count = mp:map(function(m) return #(m.players or {}) end, 0)
 
@@ -144,6 +144,15 @@ function M.build(ctx)
         if p then Act.run("media." .. what .. " " .. p.id, fn, p) end
     end
     local function control(cmd) act(cmd, function(p) mp:control(p.id, cmd) end) end
+    -- The media keys: `mantle call media.control play_pause` (or play, pause, stop, next, previous),
+    -- the previous config's name, so its keybinds reach Ink.
+    local COMMANDS = { play_pause = true, play = true, pause = true, stop = true, next = true, previous = true }
+    action("media.control", function(cmd)
+        if not COMMANDS[cmd] then return "unknown command: " .. tostring(cmd) end
+        if not player:get() then return "no player" end
+        control(cmd)
+        return cmd
+    end)
 
     -- Cover art ---------------------------------------------------------------------------------
     local fetched = state("media_art", { url = "", path = "" })

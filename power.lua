@@ -1,6 +1,6 @@
 -- The power menu: Lock, Suspend, Log out, Reboot and Power off, on a card that blooms from the clock
 -- (pop "power"). A right click on the clock opens it (a left click still opens the calendar), and
--- so does `mantle -c shell set pop '"power"'` from a keybind.
+-- so does `mantle -c shell set modal '"power"'` from a keybind.
 --
 -- Why the clock: the clock is the session's own mark on the stroke, and a right click on it is the
 -- one gesture no other item there takes, so the menu needs no new mark (the stroke's marks belong to

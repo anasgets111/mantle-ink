@@ -75,8 +75,8 @@ local W, H = Sc.W, Sc.H
 Marks.model { weather = S.weather }
 Strip.model { W = W, H = H, marks = Marks.spec }
 
--- The popup open now ("" for none): `cal`. One at a time; `mantle toggle pop cal` works.
-local pop = state("pop", "")
+-- The popup open now ("" for none): `cal`. One at a time; `mantle toggle modal cal` works (named `modal`, as the previous config, so its keybinds reach Ink).
+local pop = state("modal", "")
 local press = state("press", "") -- the control the pointer is pressed on
 
 -- The move, if the settings' edge differs from what is on screen. The first evaluation finds
@@ -262,7 +262,7 @@ local CAL = G.card(REST_EDGE, AN.cal[1], AN.cal[2], P.CAL_W, P.CAL_H, W, H)
 for _, node in ipairs(P.bloom("cal", CAL, cal.open, FILL, I.seen)) do blobs[#blobs + 1] = node end
 local cal_letters, cal_hits, cal_key = P.calendar(CAL, cal)
 
--- The launcher (launcher.lua): from its search glyph on the stroke, or `mantle toggle pop launch`
+-- The launcher (launcher.lua): from its search glyph on the stroke, or `mantle toggle modal launcher`
 -- from a keybind.
 local LN = Launcher.build { pop = pop, edge = REST_EDGE, W = W, H = H, anchor = AN.launch, fill = FILL, seen = I.seen }
 for _, node in ipairs(LN.blobs) do blobs[#blobs + 1] = node end
@@ -325,7 +325,7 @@ for _, node in ipairs(CAP.blobs) do blobs[#blobs + 1] = node end
 -- open its buttons also leave the Tab order (notes.lua), since the launcher's field holds the keyboard.
 local NOTES = NT.build { edge = REST_EDGE, on_screen = I.edge, W = W, H = H, pal = pal, fill = FILL, seen = I.seen,
     letters = letters_fade, popups = (function()
-        local r = { cal = CAL, launch = LN.card, tray = TRAY_MENU.card, trays = TRAY.card,
+        local r = { cal = CAL, launcher = LN.card, tray = TRAY_MENU.card, trays = TRAY.card,
             power = SES.card, capture = CAP.card }
         for k, v in pairs(cards.rects) do r[k] = v end
         return r
@@ -441,7 +441,7 @@ if I.edge ~= "none" then
     -- Its `pointer` tells the tooltips which glyph is under it.
     hits[#hits + 1] = hit(HT.glyphs, "glyphs", hv.glyphs, function() pop:set(Cards.FAMILY[pop:get()] and "" or "qs") end, nil,
         { pointer = pointer("hit-glyphs") })
-    hits[#hits + 1] = hit(HT.search, "search", hv.search, function() toggle("launch") end)
+    hits[#hits + 1] = hit(HT.search, "search", hv.search, function() toggle("launcher") end)
 end
 for _, h in ipairs(ws_hits) do hits[#hits + 1] = h end
 for _, h in ipairs(cal_hits) do hits[#hits + 1] = h end
@@ -493,7 +493,7 @@ local stage = panel {
     on_escape = function() pop:set(""); NOTES.cancel() end,
     on_key = function(k)
         if pop:get() == "cal" then return cal_key(k) end
-        if pop:get() == "launch" then return LN.key(k) end
+        if pop:get() == "launcher" then return LN.key(k) end
         if pop:get() == "notes" then return NOTES.key(k) end
         if pop:get() == "tray" then return Tray.key(k) end
         if pop:get() == "trays" then return false end

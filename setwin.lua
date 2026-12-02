@@ -665,6 +665,16 @@ function M.build(ctx)
         end
         return { open = open:get(), page = M.SECTIONS[page:get()].key }
     end)
+    -- The previous config's settings panels, by the names its keybinds toggle (`mantle toggle modal
+    -- wallpaper_picker`, `... idle_settings`): this window on that page; a second press closes it.
+    -- The popup state goes straight back to "", so every press toggles.
+    local PANELS = { wallpaper_picker = "look", idle_settings = "session" }
+    ctx.pop:on_change(function(v)
+        local sec = PANELS[v]
+        if not sec then return end
+        timer(1, function() ctx.pop:set("") end)
+        if open:get() and M.SECTIONS[page:get()].key == sec then open:set(false) else M.open(sec) end
+    end)
 
     local content = rect { width = M.W, height = M.H, align_h = "center", align_v = "start", children = (function()
         local k = { rect { width = M.W, height = M.H, hittable = false, children = faces } }

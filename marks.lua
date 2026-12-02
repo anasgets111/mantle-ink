@@ -71,7 +71,7 @@ local mic_muted = computed({ mantle.audio:map(function(a) return a end, false), 
     local d = mic_dev(a)
     return d ~= false and d.muted == true
 end)
-local pop = state("pop", "")
+local pop = state("modal", "")
 
 -- ---------------------------------------------------------------------------------------------
 -- The layout's short name: xkb's keyboard indicator (`shortDescription`, "en" for English (US),

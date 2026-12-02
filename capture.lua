@@ -34,7 +34,7 @@ local HOME = os.getenv("HOME") or ""
 M.SHOTS = HOME .. "/Pictures/Screenshots"
 M.VIDEOS = HOME .. "/Videos"
 
-local pop = state("pop", "")
+local pop = state("modal", "")
 -- SIGINT lets the recorder finish the file.
 local recorder = session_process { name = "ink-record", stop_signal = "INT" }
 -- A dry shell never starts the recorder: its switch flips this stand-in instead, and `marks_fake`'s
@@ -142,7 +142,7 @@ function M.record(on)
 end
 
 action("shot", function(kind) return M.shot(kind) end)
-action("record", function(v)
+action("rec.toggle", function(v)
     if v == true or v == "on" then return M.record(true) end
     if v == false or v == "off" then return M.record(false) end
     return M.record()
