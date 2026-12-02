@@ -29,6 +29,20 @@ local SLIDE = { duration = 220, easing = "in_out_cubic" }
 local DRIP = { duration = 340, easing = "out_back" }
 local DRY = { duration = 200, easing = "in_cubic" }
 M.COLLAR = 2.5 -- the paper collar under the drop, as drops.lua's
+-- When the name lands, in ms after the drip starts: the first moment the pill, scaling up from FOLD
+-- on DRIP's out_back while it travels out to its place, holds the widest name (420 px, less
+-- width_of's 30 px margin). Worked out where the pill travels furthest, across the rail from a bead
+-- (G.TIP.deep); everywhere else it holds the name sooner. About 115 ms of DRIP's 340.
+local function out_back(p) local c1 = 1.70158; return 1 + (c1 + 1) * (p - 1) ^ 3 + c1 * (p - 1) ^ 2 end
+M.LEAD = (function()
+    local w = 420
+    local travel = G.TIP.deep + w / 2
+    for ms = 0, DRIP.duration do
+        local e = out_back(ms / DRIP.duration)
+        if (1 - e) * travel + (w - 30) / 2 <= (FOLD + (1 - FOLD) * e) * w / 2 then return ms end
+    end
+    return DRIP.duration
+end)()
 
 -- The pill's width for `s`: P052 at SIZE runs about half an em a character.
 local function width_of(s)
@@ -282,7 +296,7 @@ function M.build(o)
         children = { rect(Gate.fade("tip-letters", on, {
             width = 0, height = 0,
             animate = on:map(function(v)
-                return { opacity = v and { duration = 160, easing = "out_quad", delay = 180 } or { duration = 70 } }
+                return { opacity = v and { duration = 160, easing = "out_quad", delay = M.LEAD } or { duration = 70 } }
             end),
             opacity = on:map(function(v) return v and 1 or 0 end),
             children = { rect {
@@ -294,7 +308,7 @@ function M.build(o)
                     width = content:map(function(c) return c.w - 20 end), text_align = "center", align_v = "center", elide = "end",
                     translate = { x = 0, y = SIZE * Lt.OPTICAL } } },
             } },
-        }, 180)) },
+        }, M.LEAD)) },
     }
 
     action("tips", function()

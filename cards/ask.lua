@@ -18,6 +18,7 @@ local C = require("lib.controls")
 local Pal = require("lib.palette")
 local Act = require("lib.act")
 local K = require("cards.kit")
+local P = require("popups")
 local Sc = require("screen")
 local M = {}
 
@@ -187,12 +188,27 @@ function M.build(ctx)
         on_click = decline }
     add(K.when(not_display, nface), nhits)
 
-    -- The overlay: a solid sheet in the paper's colour at zero alpha, the card's faces landing once
-    -- the ink has spread, the hit areas on top.
+    -- The overlay: a solid sheet in the paper's colour at zero alpha, the card's faces landing as
+    -- the ink spreads under them, cut to it (popups.lua's lead and clip for the card's bloom), the hit
+    -- areas on top.
     local sheet = Pal.role(K.pal, "paper", "00")
+    local ink = P.bloomed("ask")
+    -- The panel hides while closed and a hidden node is frozen (lib/gate.lua): a change made in
+    -- the pass that hides or shows it lands without its tween. So the faces fade out while the
+    -- panel stays mapped for HELD ms after the close, and fade in from a target that turns true
+    -- MAPPED ms (two frames) after the panel shows. Before this the faces showed in full from the
+    -- first frame, before any ink.
+    local MAPPED, HELD = 34, P.FADE_OUT + 40
+    local mapped = delay(open, MAPPED)
+    local shown = computed({ open, mapped }, function(o, m) return o and m end)
+    local held = delay(open:map(function(o) return not o end), HELD)
     local kids = {
-        rect { width = c.w, height = c.h, translate = at, children = faces, hittable = true,
-            opacity = 1, animate = { opacity = { duration = 200, easing = "out_quad", delay = 440, from = 0 } } },
+        P.clip("ask", ink.clip, { rect { width = c.w, height = c.h, translate = at, children = faces, hittable = true,
+            opacity = shown:map(function(o) return o and 1 or 0 end),
+            animate = shown:map(function(o)
+                return { opacity = { duration = o and P.FADE_IN or P.FADE_OUT, easing = o and "out_quad" or "in_quad",
+                    delay = o and math.max(1, ink.lead - MAPPED) or 0 } }
+            end) } }),
     }
     for _, h in ipairs(hits) do kids[#kids + 1] = h end
     local panel_node = panel {
@@ -202,7 +218,7 @@ function M.build(ctx)
         anchor = { top = true, bottom = true, left = true, right = true },
         exclusive_zone = "ignore",
         keyboard_interactivity = "exclusive",
-        visible = open,
+        visible = computed({ open, held }, function(o, h) return o or not h end),
         on_escape = decline,
         child = rect { width = "fill", height = "fill", background = sheet, on_click = function() end, children = kids },
     }

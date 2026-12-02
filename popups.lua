@@ -24,8 +24,11 @@ local function copy(t) local o = {}; for k, v in pairs(t) do o[k] = v end; retur
 P.OPEN_T, P.CLOSE_T, P.SPREAD = 0.7, 0.48, 0.62
 P.DRIP_T, P.DRY_T, P.DRIP_SPREAD = 1.0, 0.68, 0.86
 local INK_WAIT = 0.04
--- Milliseconds: when the lettering lands after the ink starts, and how long it fades in and out.
-P.LETTERS_IN, P.NOTE_IN = 440, 700
+-- The lettering starts to land once the spreading body covers COVER of the card's box on both axes
+-- (P.lead, read off the bloom's or the drip's plan for each card), and until the ink settles it is
+-- cut to the body (P.clip), so it arrives as the ink spreads under it and never shows past it.
+P.COVER = 0.8
+-- Milliseconds: how long the lettering fades in and out.
 P.FADE_IN, P.FADE_OUT = 200, 90
 local COLOUR = Pal.FADE
 local IDS = { "web", "neck", "body", "sw1", "sw2", "sw3", "sw4" }
@@ -138,6 +141,83 @@ end
 
 local function is_sig(x) return type(x) == "userdata" end
 
+-- When card `c`'s lettering starts to land, in ms from the open: the first moment its plan's body
+-- covers P.COVER of the card's width and height. About 370 ms for a bloom and 580 for a drip, a
+-- little later for a long card, whose drop has further to spread.
+local lead_cache = {}
+function P.lead(c)
+    local key = string.format("%g,%g,%g,%g,%g,%g,%s", c.x, c.y, c.w, c.h, c.ax, c.ay, tostring(c.drip))
+    if not lead_cache[key] then
+        local plan, spread = bloom_plan, P.SPREAD
+        if c.drip then plan, spread = drip_plan, P.DRIP_SPREAD end
+        local ms = math.floor(spread * 1000)
+        for t = 0, ms, 5 do
+            local b = shape(c, plan(t / 1000)).body
+            if b.w >= P.COVER * c.w and b.h >= P.COVER * c.h then ms = t; break end
+        end
+        lead_cache[key] = ms
+    end
+    return lead_cache[key]
+end
+
+-- The lettering cut to a card's ink. A rect that is the body blob's twin (its props and compiled
+-- keyframes, from the same signal, so both start in the same pass), drawn in by RIM px all round,
+-- cuts its children to its rounded box while it moves, and holds a child that runs the opposite
+-- translate, so the lettering stays put on screen while the cut grows round it (rigs/clip: colour
+-- emoji are cut too). Settled, it cuts nothing: a rounded clip costs an offscreen pass every
+-- repaint. `st` is { p = the body's props, a = its keyframe entry or nil }, or a signal of one.
+-- `id` names its settled signal, one per node.
+-- RIM: the goo's edge sits at half coverage, on the blob's own edge, but shaders/ink.frag lifts the
+-- body only from 0.62 coverage up, so behind the 8 px blur the outer px of a moving edge stay as
+-- dark as a window: lettering cut on the blob's edge read as off the ink up to 9 px in (measured on
+-- the bar and the rail). At rest the lettering keeps 30 px and more from the card's sides.
+P.RIM = 10
+local RIM = P.RIM
+local function moved(e, fn)
+    local ks = {}
+    for i, k in ipairs(e.keyframes) do
+        ks[i] = type(k) == "table" and { value = fn(k.value), duration = k.duration } or k
+    end
+    local o = copy(e)
+    o.keyframes = ks
+    return o
+end
+local function inset_xy(v) return { x = v.x + RIM, y = v.y + RIM } end
+local function back_xy(v) return { x = -v.x - RIM, y = -v.y - RIM } end
+local function inset_len(v) return math.max(0, v - 2 * RIM) end
+local function inset_r(v) return math.max(0, v - RIM) end
+-- The body's entries, drawn in, and the child's opposite translate, cached per compiled entry.
+local drawn = setmetatable({}, { __mode = "k" })
+local function drawn_in(a)
+    if not drawn[a] then
+        drawn[a] = {
+            clip = { width = moved(a.width, inset_len), height = moved(a.height, inset_len),
+                translate = moved(a.translate, inset_xy), radius = moved(a.radius, inset_r) },
+            back = { translate = moved(a.translate, back_xy) },
+        }
+    end
+    return drawn[a]
+end
+function P.clip(id, st, kids)
+    local function f(fn) return is_sig(st) and st:map(fn) or fn(st) end
+    local still = settled("clip-" .. id)
+    return rect {
+        width = f(function(s) return inset_len(s.p.width) end), height = f(function(s) return inset_len(s.p.height) end),
+        translate = f(function(s) return inset_xy(s.p.translate) end), radius = f(function(s) return inset_r(s.p.radius) end),
+        settled = still, clip = still:map(function(v) return v and "none" or "rounded" end),
+        animate = f(function(s) return s.a and drawn_in(s.a).clip or {} end),
+        children = { rect {
+            width = 0, height = 0,
+            translate = f(function(s) return back_xy(s.p.translate) end),
+            animate = f(function(s) return s.a and drawn_in(s.a).back or {} end),
+            children = kids,
+        } },
+    }
+end
+
+-- Each bloom's card and its body's clip state, by popup name, for P.letters.
+local blooms = {}
+
 -- One card's open and closed blob props, compiled once per card.
 local props_cache = {}
 local function card_props(c)
@@ -164,6 +244,12 @@ function P.bloom(name, c, is_open, colour, seen)
     -- Compiled now, while the shell evaluates, so the first open doesn't pay for it (3 ms).
     keys(card:get())
     local both = computed({ is_open, card }, function(o, cd) return { o = o, c = cd, p = card_props(cd) } end)
+    blooms[name] = { lead = P.lead(card:get()), clip = both:map(function(b)
+        local at = name .. "@" .. b.p.key
+        if b.o then seen[at] = true end
+        local q = b.p.body
+        return { p = b.o and q.on or q.off, a = seen[at] and (b.o and keys(b.c).open or keys(b.c).close).body or nil }
+    end) }
     local nodes = {}
     for _, id in ipairs(IDS) do
         local function pick(prop)
@@ -194,23 +280,28 @@ end
 P.IDS = IDS
 function P.compiled(c) return keys(c), card_props(c) end
 
--- Lettering that lands once the ink has spread (after `delay` ms) and leaves as it dries. `name`
--- names its gate (lib/gate.lua), one per card: a closed card stays mounted at opacity 0, and the
--- outside text it holds (titles, SSIDs, device names, menu labels) would leave its emoji over the
--- windows.
-function P.letters(name, is_open, kids, delay, extra)
+-- Lettering that lands as the ink spreads under it and leaves as it dries: the bloom of the same
+-- name (P.bloom, built first) gives its lead (P.lead) and its cut (P.clip). `name` names its gate
+-- (lib/gate.lua), one per card: a closed card stays mounted at opacity 0, and the outside text it
+-- holds (titles, SSIDs, device names, menu labels) would leave its emoji over the windows.
+function P.letters(name, is_open, kids)
+    local b = assert(blooms[name], "P.letters: no bloom named " .. name)
+    local lead = b.lead
     local node = {
         hittable = false,
         opacity = is_open:map(function(o) return o and 1 or 0 end),
         animate = is_open:map(function(o)
             return { opacity = { duration = o and P.FADE_IN or P.FADE_OUT, easing = o and "out_quad" or "in_quad",
-                delay = o and (delay or P.LETTERS_IN) or 0 } }
+                delay = o and lead or 0 } }
         end),
         children = kids,
     }
-    for k, v in pairs(extra or {}) do node[k] = v end
-    return rect(Gate.fade("card-" .. name, is_open, node, delay or P.LETTERS_IN))
+    return P.clip("card-" .. name, b.clip, { rect(Gate.fade("card-" .. name, is_open, node, lead)) })
 end
+
+-- The lead and the clip state of the bloom named `name`, for lettering built outside P.letters
+-- (notes.lua's history card).
+function P.bloomed(name) return blooms[name] end
 
 -- Text whose capitals and figures are centred on y, starting at x (or centred on it, or ending
 -- at it): its line box is centred in a fixed box and dropped by letters.lua's OPTICAL. In the pen.

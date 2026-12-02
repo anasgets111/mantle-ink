@@ -118,7 +118,11 @@ local yielding
 ---@type Signal<boolean>
 local buttons_on
 local function yields() return yielding ~= nil and yielding:get() == true end
--- Per mount number, true once that card has been open P.NOTE_IN ms: its face's gate (lib/gate.lua)
+-- When a stack card's lettering starts to land, in ms after its drip starts: popups.lua's P.lead
+-- for the card in slot 0 (a card with actions is taller, but the drip's slower spread is along the
+-- stroke, so it lands at the same moment). Set by N.build.
+local face_lead = 580
+-- Per mount number, true once that card has been open face_lead ms: its face's gate (lib/gate.lua)
 -- waits as its fade-in does, so a sender's emoji never shows over the drip. Built by N.build.
 local leads = {}
 -- A button's face, dimmed while its hit area is gone (the launcher holds the keyboard), so a drawn
@@ -425,17 +429,21 @@ local function card_face(e)
     -- all), on a node of their own, so the slide's tween never holds the gate open. The hit areas sit
     -- outside the gate, so the card takes clicks while its lettering waits; the send blot's own hit
     -- area sits last, over the card's.
+    -- Cut to the card's ink while it drips and dries (popups.lua's P.clip), from the same keyframes
+    -- as its blobs in stack_ink.
+    local ks, pr = P.compiled(c)
     return rect {
         width = 0, height = 0, translate = { x = 0, y = dir(ctx.edge) * e.off }, hittable = open,
         animate = { translate = MOVE },
         children = {
-            rect(Gate.fade("note-face-" .. m, open, {
-                width = 0, height = 0,
-                opacity = open and 1 or 0,
-                animate = { opacity = open and { duration = P.FADE_IN, easing = "out_quad", delay = P.NOTE_IN, from = 0 }
-                    or { duration = P.FADE_OUT, easing = "in_quad" } },
-                children = { rect { width = w, height = h, translate = { x = c.x, y = c.y }, hittable = false, children = { face } } },
-            }, leads[m])),
+            P.clip("note-" .. m, { p = open and pr.body.on or pr.body.off, a = (open and ks.open or ks.close).body }, {
+                rect(Gate.fade("note-face-" .. m, open, {
+                    width = 0, height = 0,
+                    opacity = open and 1 or 0,
+                    animate = { opacity = open and { duration = P.FADE_IN, easing = "out_quad", delay = face_lead, from = 0 }
+                        or { duration = P.FADE_OUT, easing = "in_quad" } },
+                    children = { rect { width = w, height = h, translate = { x = c.x, y = c.y }, hittable = false, children = { face } } },
+                }, leads[m])) }),
             rect { width = w, height = h, translate = { x = c.x, y = c.y }, children = hits },
         },
     }
@@ -579,22 +587,31 @@ local function history(c, is_open)
     -- Its rows hold the senders' text, emoji and all: the faces are gated (lib/gate.lua), so nothing
     -- stays once they have faded. The card's own hit areas sit outside the gate, so it swallows and
     -- takes clicks while its lettering waits; the rows' clicks come with their faces.
-    local kids = {
+    -- The faces land and are cut to the ink as P.letters' are (popups.lua), by the bloom's lead and
+    -- clip; the clip works in stage coordinates, so it sits outside the card's own translate.
+    local b = P.bloomed("notes")
+    local at = { x = c.x, y = c.y }
+    local hits = {
         -- The card swallows clicks; the rows take theirs.
         rect { width = w, height = h, visible = is_open, on_click = function() end },
-        rect(Gate.fade("notes-history", is_open, {
-            width = w, height = h,
-            opacity = is_open:map(function(o) return o and 1 or 0 end),
-            animate = is_open:map(function(o)
-                return { opacity = { duration = o and P.FADE_IN or P.FADE_OUT, easing = o and "out_quad" or "in_quad",
-                    delay = o and P.LETTERS_IN or 0 } }
-            end),
-            children = faces,
-        }, P.LETTERS_IN)),
     }
-    for _, x in ipairs(tog_hits) do kids[#kids + 1] = x end
-    for _, x in ipairs(clr_hits) do kids[#kids + 1] = x end
-    return rect { width = w, height = h, translate = { x = c.x, y = c.y }, children = kids }
+    for _, x in ipairs(tog_hits) do hits[#hits + 1] = x end
+    for _, x in ipairs(clr_hits) do hits[#hits + 1] = x end
+    return rect { width = 0, height = 0, children = {
+        rect { width = w, height = h, translate = at, children = { hits[1] } },
+        P.clip("notes-history", b.clip, { rect { width = w, height = h, translate = at, children = {
+            rect(Gate.fade("notes-history", is_open, {
+                width = w, height = h,
+                opacity = is_open:map(function(o) return o and 1 or 0 end),
+                animate = is_open:map(function(o)
+                    return { opacity = { duration = o and P.FADE_IN or P.FADE_OUT, easing = o and "out_quad" or "in_quad",
+                        delay = o and b.lead or 0 } }
+                end),
+                children = faces,
+            }, b.lead)),
+        } } }),
+        rect { width = w, height = h, translate = at, children = { table.unpack(hits, 2) } },
+    } }
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -699,13 +716,14 @@ function N.build(o)
     timer(1, function() mantle.notifications:hold_expiry(hold:get() and 300 or 0) end)
 
     -- The faces' leads: built here, once per evaluation, so a face rebuilt by its list keeps them.
+    face_lead = P.lead(N.card(o.edge == "none" and "top" or o.edge, WS.n:get() or 1, N.H, o.W, o.H))
     for m = 1, N.POOL do
         local opened = computed({ stack, yielding }, function(s, y)
             if y then return false end
             for _, e in ipairs(s or {}) do if e.m == m then return e.phase == "in" end end
             return false
         end)
-        leads[m] = delay(opened, P.NOTE_IN)
+        leads[m] = delay(opened, face_lead)
     end
 
     local out = { typing = typing }
