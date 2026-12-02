@@ -10,9 +10,6 @@
 --   weather = { city = "Cairo", lat = 30.04, lon = 31.24 }  the weather on the stroke, from
 --                                      Open-Meteo at most every 30 minutes; the city only names it.
 --                                      Unset (or without numeric lat and lon), no weather
---   pinned = { "firefox", "kitty" }    desktop ids. Unused since 2026-12-01: no app sits on the
---                                      stroke any more (running apps show in their workspace's
---                                      drop); the settings window still edits the list
 --
 -- The session (session.lua). These act on the real machine, so they stay off until the owner turns
 -- them on live (shell/NOTES.md, "Session: turning it on"); a dry shell ignores them:

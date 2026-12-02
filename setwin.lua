@@ -1,7 +1,7 @@
 -- The settings window: a Mantle `window` that edits the owner's settings and saves them to their
 -- settings.lua (userdir.lua: ~/.config/ink, or a bed's test directory), beside saving the file by
 -- hand. Sections: Look (the edge, dark mode, the ink, the screen, the wallpaper), Workspaces (the
--- gap), Apps (pinned), Weather, Session (the three gates and the idle timeouts). Dark mode is the
+-- gap), Weather, Session (the three gates and the idle timeouts). Dark mode is the
 -- system's colour scheme (scheme.lua), not a key in settings.lua.
 --
 -- Saving (shell/NOTES.md, "Settings window"): every change goes into `setwin_pending` (named state,
@@ -11,7 +11,7 @@
 -- atomically. The shell reloads on that save as on a hand save. A file the window can't edit
 -- safely (a syntax error, a key set inside an `if`) is left alone and the footer says why.
 --
--- Opening: `mantle -c shell call settings` (toggles; `call settings '"apps"'` opens a section), the
+-- Opening: `mantle -c shell call settings` (toggles; `call settings '"weather"'` opens a section), the
 -- gear by quick settings' title, or `mantle set settings_open true`.
 local C = require("lib.controls")
 local Pen = require("lib.pen")
@@ -30,7 +30,6 @@ local PW = M.W - X0 - 36 -- the pane's width
 M.SECTIONS = {
     { key = "look", text = "Look" },
     { key = "workspaces", text = "Workspaces" },
-    { key = "apps", text = "Apps" },
     { key = "weather", text = "Weather" },
     { key = "session", text = "Session" },
 }
@@ -38,6 +37,7 @@ M.SECTIONS = {
 -- Named state, module level, so quick settings can open the window before shell.lua builds it.
 local open = state("settings_open", false)
 local page = state("setwin_page", 1)
+if page:get() > #M.SECTIONS then page:set(1) end -- a page kept from before a section went
 M.open_state = open
 function M.open(section)
     if section then
@@ -80,14 +80,6 @@ local CHECK = {
         if v == E.NIL then return v end
         if type(v) == "string" and (v:sub(1, 1) == "/" or v:sub(1, 2) == "~/") then return v end
         return nil, "wallpaper: a path from / or ~/"
-    end,
-    pinned = function(v)
-        if type(v) ~= "table" then return nil, "pinned: a list of app ids" end
-        local out, seen = {}, {}
-        for _, id in ipairs(v) do
-            if type(id) == "string" and id ~= "" and not seen[id] then seen[id] = true; out[#out + 1] = id end
-        end
-        return out
     end,
     weather = function(v)
         if v == E.NIL then return v end
@@ -329,12 +321,6 @@ function M.build(ctx)
         for _, h in ipairs(hs or {}) do hits[#hits + 1] = h end
     end
 
-    -- A face shown only while `cond` holds (its hits take `visible = cond` themselves).
-    local function cpadd(i, cond, f, hs)
-        padd(i, rect { width = 1, height = 1, hittable = false, opacity = cond:map(function(c) return c and 1 or 0 end),
-            animate = { opacity = Pen.ease(120) }, children = { f } }, hs)
-    end
-
     -- The guard: where saves go, checked on every evaluation (userdir.lua).
     UD.check(Act.dry, function(ok, why) guard:set({ ok = ok, why = why }) end)
     -- Entries the file now holds (or that a save marked written) are dropped: the settings show them.
@@ -557,87 +543,8 @@ function M.build(ctx)
     } })
 
     -- =========================================================================================
-    -- 3. Apps: pinned, removed and reordered on the left; added from the installed apps on the right.
+    -- 3. Weather: the city names it; the latitude and longitude place it (no IP lookup).
     local P3 = on(3)
-    local pinned = shown(S, "pinned")
-    local apps = mantle.applications:map(function(a) return a and a.entries or {} end, {})
-    local by_id = apps:map(function(l)
-        local t = {}
-        for _, e in ipairs(l) do t[e.id] = e end
-        return t
-    end)
-    local NP, CW = 9, (PW - 30) / 2
-    padd(3, head("Pinned, in order", X0, 112))
-    local pin_items = computed({ pinned, by_id }, function(p, ids)
-        local out = {}
-        for _, id in ipairs(p or {}) do
-            local e = ids[id]
-            out[#out + 1] = { text = e and e.name or id, detail = e and "" or "not installed", id = id, dim = e == nil }
-        end
-        return out
-    end)
-    local pin_sel = state("setwin_pin_sel", 0)
-    padd(3, C.rows { id = "sw-pins", pal = pal, items = pin_items, selected = pin_sel, max = NP, row_h = 40, size = 18, detail_max = 110,
-        box = { x = X0 - 12, y = 128, w = CW + 12, h = NP * 40 }, visible = P3,
-        on_select = function(i) pin_sel:set(i) end })
-    padd(3, label(pin_items:map(function(l) return #l == 0 and "Nothing pinned yet" or "" end), X0 + 24, 150, 17,
-        { italic = true, opacity = 0.55, width = CW }))
-    local function move(d)
-        local i, l = pin_sel:get(), copy(pinned:get() or {})
-        local j = i + d
-        if i < 1 or i > #l or j < 1 or j > #l then return end
-        l[i], l[j] = l[j], l[i]
-        pin_sel:set(j)
-        M.set("pinned", l)
-    end
-    local has_sel = computed({ P3, pin_sel, pinned }, function(p, i, l) return p and i >= 1 and i <= #(l or {}) end)
-    cpadd(3, has_sel, C.button { id = "sw-pin-remove", pal = pal, text = "Remove", danger = true, box = { x = X0, y = 128 + NP * 40 + 12, w = 100, h = 44 },
-        visible = has_sel, on_click = function()
-            local i, l = pin_sel:get(), copy(pinned:get() or {})
-            if i < 1 or i > #l then return end
-            table.remove(l, i)
-            pin_sel:set(math.min(i, #l))
-            M.set("pinned", l)
-        end })
-    cpadd(3, has_sel, C.button { id = "sw-pin-up", pal = pal, text = "Earlier", box = { x = X0 + 104, y = 128 + NP * 40 + 12, w = 90, h = 44 },
-        visible = has_sel, on_click = function() move(-1) end })
-    cpadd(3, has_sel, C.button { id = "sw-pin-down", pal = pal, text = "Later", box = { x = X0 + 196, y = 128 + NP * 40 + 12, w = 80, h = 44 },
-        visible = has_sel, on_click = function() move(1) end })
-
-    local AX = X0 + CW + 30
-    padd(3, head("Add an app", AX, 112))
-    local q = state("setwin_app_q", "")
-    local qf, qh = field { id = "sw-app-q", x = AX, y = 128, w = CW, value = q, placeholder = "Search the installed apps", name = "Search apps",
-        visible = P3, size = 18, on_change = function(t) q:set(t) end, on_submit = function() end }
-    padd(3, qf, { qh })
-    local NA = 8
-    local found = computed({ apps, q, pinned }, function(l, needle, p)
-        local have = {}
-        for _, id in ipairs(p or {}) do have[id] = true end
-        needle = (needle or ""):lower()
-        local out = {}
-        for _, e in ipairs(l) do
-            if not e.no_display and not have[e.id] then
-                if needle == "" or e.name:lower():find(needle, 1, true) or e.id:lower():find(needle, 1, true) then
-                    out[#out + 1] = { text = e.name, id = e.id }
-                    if #out >= NA then break end
-                end
-            end
-        end
-        return out
-    end)
-    padd(3, C.rows { id = "sw-apps", pal = pal, items = found, selected = 0, max = NA, row_h = 40, size = 18,
-        box = { x = AX - 12, y = 178, w = CW + 12, h = NA * 40 }, visible = P3,
-        trailing = function(_, _, _, bw, rh) return { label("+", bw - 23, rh / 2, 24, { align = "center", width = 30, opacity = 0.7 }) } end,
-        on_select = function(_, it)
-            local l = copy(pinned:get() or {})
-            l[#l + 1] = it.id
-            M.set("pinned", l)
-        end })
-
-    -- =========================================================================================
-    -- 4. Weather: the city names it; the latitude and longitude place it (no IP lookup).
-    local P4 = on(4)
     local weather = shown(S, "weather")
     local w0 = type(S.weather) == "table" and S.weather or {}
     local wd = {
@@ -645,8 +552,8 @@ function M.build(ctx)
         lat = state("setwin_w_lat", w0.lat and tostring(w0.lat) or ""),
         lon = state("setwin_w_lon", w0.lon and tostring(w0.lon) or ""),
     }
-    padd(4, head("Weather on the stroke", X0, 112))
-    padd(4, para("From Open-Meteo, at most every 30 minutes, for the place you set. Nothing looks up where you are.", X0, 130, PW, 17,
+    padd(3, head("Weather on the stroke", X0, 112))
+    padd(3, para("From Open-Meteo, at most every 30 minutes, for the place you set. Nothing looks up where you are.", X0, 130, PW, 17,
         { opacity = 0.8, h = 50 }))
     local function weather_save()
         M.set("weather", { city = wd.city:get(), lat = tonumber(wd.lat:get()), lon = tonumber(wd.lon:get()) })
@@ -654,24 +561,24 @@ function M.build(ctx)
     local rows = { { "city", "City", "Cairo" }, { "lat", "Latitude", "30.04" }, { "lon", "Longitude", "31.24" } }
     for i, r in ipairs(rows) do
         local y = 196 + (i - 1) * 56
-        padd(4, label(r[2], X0, y + 17, 19, { width = 140 }))
+        padd(3, label(r[2], X0, y + 17, 19, { width = 140 }))
         local f, h = field { id = "sw-w-" .. r[1], x = X0 + 150, y = y, w = 260, value = wd[r[1]], placeholder = r[3], name = r[2],
-            visible = P4, on_change = function(t) wd[r[1]]:set(t) end, on_submit = function() weather_save() end }
-        padd(4, f, { h })
+            visible = P3, on_change = function(t) wd[r[1]]:set(t) end, on_submit = function() weather_save() end }
+        padd(3, f, { h })
     end
-    padd(4, C.button { id = "sw-w-save", pal = pal, text = "Save", kind = "key", box = { x = X0 + 150, y = 372, w = 90, h = 34 },
-        visible = P4, on_click = weather_save })
-    padd(4, C.button { id = "sw-w-off", pal = pal, text = "No weather", box = { x = X0 + 256, y = 367, w = 140, h = 44 },
-        visible = P4, on_click = function() M.set("weather", E.NIL) end })
-    padd(4, label(weather:map(function(w)
+    padd(3, C.button { id = "sw-w-save", pal = pal, text = "Save", kind = "key", box = { x = X0 + 150, y = 372, w = 90, h = 34 },
+        visible = P3, on_click = weather_save })
+    padd(3, C.button { id = "sw-w-off", pal = pal, text = "No weather", box = { x = X0 + 256, y = 367, w = 140, h = 44 },
+        visible = P3, on_click = function() M.set("weather", E.NIL) end })
+    padd(3, label(weather:map(function(w)
         if type(w) ~= "table" then return "Now: no weather" end
         return string.format("Now: %s (%s, %s)", w.city ~= "" and w.city or "unnamed", tostring(w.lat), tostring(w.lon))
     end), X0, 446, 17, { italic = true, opacity = 0.7, width = PW }))
 
     -- =========================================================================================
-    -- 5. Session: the gates and the idle timeouts.
-    local P5 = on(5)
-    padd(5, para("These act on this machine: they lock it, take its password prompts and put it to sleep. Turn one on only with the lead, one at a time (shell/NOTES.md, \"Session: turning it on\"). A dry shell ignores them.",
+    -- 4. Session: the gates and the idle timeouts.
+    local P4 = on(4)
+    padd(4, para("These act on this machine: they lock it, take its password prompts and put it to sleep. Turn one on only with the lead, one at a time (shell/NOTES.md, \"Session: turning it on\"). A dry shell ignores them.",
         X0, 104, PW, 17, { role = "verm", h = 72 }))
     local ask = state("setwin_gate_ask", "")
     local GATES = {
@@ -681,23 +588,23 @@ function M.build(ctx)
     }
     for i, g in ipairs(GATES) do
         local v = shown(S, g.key)
-        padd(5, C.toggle { id = "sw-gate-" .. (g.key:gsub("_", "-")), pal = pal, value = v:map(function(x) return x == true end), label = g.text,
-            box = { x = X0, y = 180 + (i - 1) * 50, w = PW - 160, h = 48 }, visible = P5,
+        padd(4, C.toggle { id = "sw-gate-" .. (g.key:gsub("_", "-")), pal = pal, value = v:map(function(x) return x == true end), label = g.text,
+            box = { x = X0, y = 180 + (i - 1) * 50, w = PW - 160, h = 48 }, visible = P4,
             on_change = function(new)
                 if new then ask:set(g.key) else ask:set(""); M.set(g.key, false) end
             end })
     end
     -- Turning a gate on asks first.
-    local asking = computed({ P5, ask }, function(p, a) return p and a ~= "" end)
+    local asking = computed({ P4, ask }, function(p, a) return p and a ~= "" end)
     local ask_text = ask:map(function(a)
         for _, g in ipairs(GATES) do if g.key == a then return g.text .. ": " .. g.what .. ". Turn it on?" end end
         return ""
     end)
-    padd(5, rect { width = 1, height = 1, hittable = false, opacity = asking:map(function(a) return a and 1 or 0 end), children = {
+    padd(4, rect { width = 1, height = 1, hittable = false, opacity = asking:map(function(a) return a and 1 or 0 end), children = {
         para(ask_text, X0, 336, PW - 220, 17, { role = "verm", h = 50 }) } })
     local cf, ch = C.button { id = "sw-gate-cancel", pal = pal, text = "Cancel", box = { x = X0 + PW - 210, y = 334, w = 90, h = 44 },
         visible = asking, on_click = function() ask:set("") end }
-    padd(5, rect { width = 1, height = 1, hittable = false, opacity = asking:map(function(a) return a and 1 or 0 end), children = { cf } }, ch)
+    padd(4, rect { width = 1, height = 1, hittable = false, opacity = asking:map(function(a) return a and 1 or 0 end), children = { cf } }, ch)
     local onf, onh = C.button { id = "sw-gate-on", pal = pal, text = "Turn on", kind = "key", danger = true,
         box = { x = X0 + PW - 110, y = 339, w = 110, h = 34 }, visible = asking,
         on_click = function()
@@ -705,9 +612,9 @@ function M.build(ctx)
             ask:set("")
             if a ~= "" then M.set(a, true) end
         end }
-    padd(5, rect { width = 1, height = 1, hittable = false, opacity = asking:map(function(a) return a and 1 or 0 end), children = { onf } }, onh)
-    padd(5, rule(X0, X0 + PW, 404))
-    padd(5, head("Idle, after this long without input (0: never)", X0, 430))
+    padd(4, rect { width = 1, height = 1, hittable = false, opacity = asking:map(function(a) return a and 1 or 0 end), children = { onf } }, onh)
+    padd(4, rule(X0, X0 + PW, 404))
+    padd(4, head("Idle, after this long without input (0: never)", X0, 430))
     local IDLE_D = require("idle").DEFAULTS
     local IDLE = {
         { key = "idle_dim", text = "Dim", max = 1800, step = 30, d = IDLE_D.idle_dim },
@@ -723,13 +630,13 @@ function M.build(ctx)
     for i, it in ipairs(IDLE) do
         local v = shown(S, it.key, it.d)
         local function secs(x) return math.floor(x * it.max / it.step + 0.5) * it.step end
-        padd(5, C.slider { id = "sw-" .. it.key:gsub("_", "-"), pal = pal, label = it.text, label_w = 100,
+        padd(4, C.slider { id = "sw-" .. it.key:gsub("_", "-"), pal = pal, label = it.text, label_w = 100,
             value = v:map(function(x)
                 local n = (x == false) and 0 or (tonumber(x) or it.d)
                 return math.min(1, n / it.max)
             end),
             format = function(x) return fmt_s(secs(x)) end, step = it.step / it.max,
-            box = { x = X0, y = 450 + (i - 1) * 52, w = PW, h = 48 }, visible = P5,
+            box = { x = X0, y = 450 + (i - 1) * 52, w = PW, h = 48 }, visible = P4,
             on_change = function(x) M.set(it.key, secs(x), 700) end })
     end
 
@@ -754,7 +661,7 @@ function M.build(ctx)
         return { open = open:get(), page = M.SECTIONS[page:get()] and M.SECTIONS[page:get()].key, file = UD.file, link = UD.link_path,
             guard = { ok = g.ok, why = g.why }, pending = pending:get(), status = status:get(), dry = Act.dry }
     end)
-    -- `mantle call settings` toggles the window; `call settings '"apps"'` opens it on a section.
+    -- `mantle call settings` toggles the window; `call settings '"weather"'` opens it on a section.
     action("settings", function(arg)
         if type(arg) == "string" and arg ~= "" and arg ~= "toggle" then
             if arg == "close" then open:set(false) else ctx.pop:set(""); M.open(arg ~= "open" and arg or nil) end

@@ -1,8 +1,7 @@
 -- The apps behind the windows, for the workspace drops (drops.lua): which desktop entry a window
 -- belongs to (its name and icon), what the tooltip says, and focusing a window. Since 2026-12-01
 -- (DESIGN.md, model B) no app sits on the stroke: running apps show in their workspace's drop, and
--- the launcher launches. The settings' `pinned` list has no home now: settings.lua and the settings
--- window still read and write it, and nothing uses it.
+-- the launcher launches; there are no pinned apps.
 --
 -- A window's app: `mantle.applications.by_app_id` resolves its app id to a desktop entry; a window
 -- with none is its app id (or title). Focusing a window acts on the compositor only and goes direct,

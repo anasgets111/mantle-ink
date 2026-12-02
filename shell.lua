@@ -58,15 +58,6 @@ load_err = UD.apply(S) or load_err
 if S.edge ~= "top" and S.edge ~= "left" and S.edge ~= "bottom" then S.edge = "top" end
 if type(S.ink) ~= "string" or not S.ink:match("^#%x%x%x%x%x%x$") then S.ink = Pal.DAY.fill end
 if type(S.gaps) ~= "number" or S.gaps ~= S.gaps or S.gaps < 0 or S.gaps > 64 then S.gaps = 11 end
--- The pinned apps (desktop ids): anything but a list of strings is no pins. Unused since the apps left
--- the stroke (2026-12-01, model B); the settings window still edits the list.
-do
-    local pins = {}
-    if type(S.pinned) == "table" then
-        for _, v in ipairs(S.pinned) do if type(v) == "string" and v ~= "" then pins[#pins + 1] = v end end
-    end
-    S.pinned = pins
-end
 
 -- Colours by role (lib/palette.lua), following the system's dark mode (`mantle set palette_force
 -- '"night"'` or '"day"' overrides it, '""' follows again). The settings' ink is the fill by day
