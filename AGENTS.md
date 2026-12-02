@@ -6,7 +6,7 @@ lists the features the owner picked; build nothing else without asking.
 
 ## Engine
 
-- The installed `mantle` (0.16.2) is the engine. Its source and docs are at
+- The installed `mantle` (0.16.3) is the engine. Its source and docs are at
   `../../mantle` (docs at 0.16.3): read them, never edit, build or commit there,
   never replace the installed binary. When the docs and the binary disagree, the binary wins; write
   the difference in the rig's or the shell's notes.
