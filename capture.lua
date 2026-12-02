@@ -43,7 +43,7 @@ local rec_dry = state("rec_dry", false)
 local last = state("capture_last", { what = "", file = "" })
 local card_now = nil -- the card's rect signal, once built
 
-M.recording = computed({ recorder.running:map(function(r) return r == true end, false), rec_dry }, function(r, d)
+M.recording = computed({ recorder.running:map(function(r) return r == true end), rec_dry }, function(r, d)
     if Act.dry then return d == true end
     return r == true
 end, false)

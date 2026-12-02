@@ -21,7 +21,6 @@ lists the features the owner picked; build nothing else without asking.
 | `shell/` | The desktop: one Mantle config. `shell/lib/` holds the modules it requires |
 | `rigs/` | Small configs that answer one question each, with a `NOTES.md` giving the answer |
 | `tools/` | `nest.sh` (test beds) and the bed's `nest-inner.kdl` (`nest-inner-gaps11.kdl`: the owner's gap) and `nest-bus.conf`; `userbed.sh` (a bed's test settings directory); `luals.sh` (lua-language-server over `shell/` with Mantle's stubs, per `.luarc.json`) |
-| `types/` | Fixes to Mantle's stubs for lua-language-server only (`mantle.lua`) |
 | `build/` | Generated: screenshots, bed state. Never committed |
 
 ## Rules

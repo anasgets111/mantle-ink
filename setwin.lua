@@ -424,7 +424,7 @@ function M.build(ctx)
             if #out < NS then out[#out + 1] = { name = s.name, text = s.name, detail = string.format("%dx%d", s.width or 0, s.height or 0) } end
         end
         return out
-    end, { { name = false, text = "First" } })
+    end)
     local SBW = 140
     for i = 1, NS do
         local item = screens:map(function(l) return l[i] or false end)

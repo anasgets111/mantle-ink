@@ -315,7 +315,7 @@ function M.build(ctx)
         if not p then return "nothing" end
         local t = p.title ~= "" and p.title or (p.identity ~= "" and p.identity or p.id)
         return K.short(t, 18)
-    end, "")
+    end)
     return { open = open, blobs = blobs, letters = K.letters("media", c, open, faces), hits = hits, key = key, card = c, summary = summary,
         art = art, player = player }
 end

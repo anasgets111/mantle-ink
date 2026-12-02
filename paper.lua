@@ -188,7 +188,7 @@ function M.still(o)
                 p.gamma, p.gamma_n, p.has_n = e.gamma or 1, e.gamma_n or 1, e.file_n and 1 or 0
                 return { shader { width = W, height = H, source = FRAG, images = { wall = e.file, wall_n = e.file_n or e.file },
                     params = p, progress = Pal.progress, animate = { progress = Pal.fade } } }
-            end, {}) },
+            end) },
         },
     }
 end
