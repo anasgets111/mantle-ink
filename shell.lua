@@ -218,7 +218,7 @@ local out = computed({ live, drops_out }, function(l, o) return l and o end)
 local bead_layers, mark_layers, collar, ws_hits, carry = {}, {}, nil, {}, nil
 do
     local here = I.edge ~= "none" and I.edge or "top"
-    local o = { W = W, H = H, pal = pal, live = live, out = out, by_ptr = by_ptr, gap = S.gaps }
+    local o = { W = W, H = H, pal = pal, live = live, by_ptr = by_ptr, gap = S.gaps }
     bead_layers[#bead_layers + 1] = D.ink(here, o)
     mark_layers[#mark_layers + 1] = D.marks(here, o)
     collar = D.collar(here, o)
@@ -229,7 +229,7 @@ do
     carry = D.drag_layers { fill = FILL, paper = Pal.role(pal, "paper") }
     -- The old edge's, folding, until the move ends.
     if playing() and MV.from ~= "none" and MV.from ~= here then
-        local gone = { W = W, H = H, pal = pal, live = OFF, out = OFF, visible = tick:map(function() return playing() end) }
+        local gone = { W = W, H = H, pal = pal, live = OFF, visible = tick:map(function() return playing() end) }
         bead_layers[#bead_layers + 1] = D.ink(MV.from, gone)
         mark_layers[#mark_layers + 1] = D.marks(MV.from, gone)
     end

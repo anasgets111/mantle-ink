@@ -5,8 +5,8 @@
 -- unfolds every workspace (ws.lua's `items`): the hidden beads slide out as rings, each bead's name
 -- comes into the stroke under its mark, and the bead under the pointer drips its drop, which spreads
 -- into a pill holding its windows as one-ink app icons. Click an icon to focus that window; drag it
--- onto another bead or the ⊕ to move the window there. Moving away folds everything back. After a
--- workspace switch the rest beads drip their small drops for a moment, as before.
+-- onto another bead or the ⊕ to move the window there. Moving away folds everything back. A switch
+-- by keybind drips nothing (owner, 2026-12-03).
 --
 -- A bead is a swell of the stroke, a paper mark knocked out of it as the lettering is: a dot where
 -- windows are, a ring where none are, larger on the active bead, which a bigger swell gliding along
@@ -42,16 +42,15 @@ local LEAVE = { duration = WS.LEAVE_MS, easing = "in_cubic", from = HIDE }
 local DEPART = { duration = 220, easing = "in_cubic", from = HIDE }
 local UNFOLD = { duration = 380, easing = "out_back" }
 
--- A drop drips out (staggered) and folds back into its bead at FOLD of its size.
+-- A drop drips out and folds back into its bead at FOLD of its size.
 local FOLD = 0.15
-local function drip(slot) return { duration = 340, easing = "out_back", delay = slot * 28 } end
+local DRIP = { duration = 340, easing = "out_back" }
 local DRY = { duration = 260, easing = "in_cubic" }
 
 -- The open drop (the bead the pointer last rested on while unfolded, if it has windows) and a press
 -- on one of its icons. Named states, so a reload keeps them.
 M.open = state("ws_open", "")
 local icon_press = state("ws_icon_press", 0)
-local by_ptr = state("drops_by_ptr", false)
 
 local function key(e) return e.k end
 local function pill(r, fill)
@@ -75,12 +74,9 @@ local function neck_rect(edge, near, nw)
     return { x = -nw / 2, y = 0, w = nw, h = near + 2 }
 end
 
--- Entry e's drop: "small" (the drip after a switch: a drop holding its paper mark), "pill" (opened by
--- the pointer: its windows' icons) or "none" (folded into the bead).
-local function mode_of(e, out, open, ptr)
-    if e.phase ~= "in" or not e.vis then return "none" end
-    if e.unf then return (open == e.k and #e.wins > 0) and "pill" or "none" end
-    return (out and not ptr) and "small" or "none"
+-- Entry e's drop: "pill" (opened by the pointer: its windows' icons) or "none" (folded into the bead).
+local function mode_of(e, open)
+    return (e.phase == "in" and e.vis and e.unf and open == e.k and #e.wins > 0) and "pill" or "none"
 end
 
 -- The drop's neck and body relative to the bead, for each mode; `inflate` draws them fatter (the
@@ -98,7 +94,7 @@ end
 
 local function drop_node(edge, e, p, W, H, fill, mode, inflate)
     inflate = inflate or 0
-    local shape = mode:map(function(m) return { m, drop_shape(edge, e, p, W, H, m == "none" and "small" or m, inflate) } end)
+    local shape = mode:map(function(m) return { m, drop_shape(edge, e, p, W, H, m, inflate) } end)
     local nk = shape:map(function(s) return s[2] end)
     local body = shape:map(function(s) return s[3] end)
     local function node(r)
@@ -111,7 +107,7 @@ local function drop_node(edge, e, p, W, H, fill, mode, inflate)
         scale = mode:map(function(m) return m ~= "none" and 1 or FOLD end),
         opacity = mode:map(function(m) return m ~= "none" and 1 or 0 end),
         animate = mode:map(function(m)
-            if m ~= "none" then return { scale = drip(m == "small" and e.slot or 0), opacity = { duration = 1 } } end
+            if m ~= "none" then return { scale = DRIP, opacity = { duration = 1 } } end
             return { scale = DRY, opacity = { duration = 1, delay = 260 } }
         end),
         children = { node(nk), node(body) },
@@ -119,10 +115,9 @@ local function drop_node(edge, e, p, W, H, fill, mode, inflate)
 end
 
 -- The ink of `edge`'s workspaces, for the goo: beads, their drops and the active swell.
--- o: { W, H, pal (palette signal), live (signal: beads out of the stroke), out (signal: drops out),
--- visible }
+-- o: { W, H, pal (palette signal), live (signal: beads out of the stroke), visible }
 function M.ink(edge, o)
-    local W, H, pal, live, out = o.W, o.H, o.pal, o.live, o.out
+    local W, H, pal, live = o.W, o.H, o.pal, o.live
     local target = WS.drag:map(function(d) return (d and d.moved and d.target) or "" end)
     local beads = list {
         items = WS.items, key = key,
@@ -133,7 +128,7 @@ function M.ink(edge, o)
                 if not (l and e.vis) then return HIDE end
                 return t == e.k and 1.22 or 1
             end)
-            local mode = computed({ out, M.open, by_ptr }, function(v, op, bp) return mode_of(e, v, op, bp) end)
+            local mode = M.open:map(function(op) return mode_of(e, op) end)
             return rect {
                 width = 0, height = 0, translate = { x = p.x, y = p.y }, animate = { translate = MOVE },
                 children = {
@@ -183,13 +178,13 @@ end
 -- own under the ink, so a drop over a dark window keeps its edge (rigs/drops, B and C).
 M.COLLAR = 2.5
 function M.collar(edge, o)
-    local W, H, pal, out = o.W, o.H, o.pal, o.out
+    local W, H, pal = o.W, o.H, o.pal
     local paper = pal:map(function(c) return c.paper end)
     return list {
         items = WS.items, key = key,
         each = function(e)
             local p = place(edge, e, W, H)
-            local mode = computed({ out, M.open, by_ptr }, function(v, op, bp) return mode_of(e, v, op, bp) end)
+            local mode = M.open:map(function(op) return mode_of(e, op) end)
             return rect {
                 width = 0, height = 0, translate = { x = p.x, y = p.y }, animate = { translate = MOVE },
                 children = { drop_node(edge, e, p, W, H, paper, mode, M.COLLAR) },
@@ -199,11 +194,10 @@ function M.collar(edge, o)
 end
 
 -- ---------------------------------------------------------------------------------------------
--- The paper marks, outside the goo: one in each bead (raised while its name shows under it), one in
--- each small drop, the names, the ⊕ and the open drop's icons.
+-- The paper marks, outside the goo: one in each bead (raised while its name shows under it), the
+-- names, the ⊕ and the open drop's icons.
 
 M.DOT, M.RING, M.ACT_DOT, M.ACT_RING = 10, 9, 14, 14 -- on a bead, px
-M.DROP_DOT, M.DROP_RING = 0.68, 0.62 -- in a drop, of its radius, as a diameter
 M.LIFT, M.NAME_AT, M.NAME_SIZE, M.NAME_W = 7, 9, 13, 42 -- unfolded: the mark rises, the name sits under it
 local function mark(d, filled, big, pen, clear)
     return rect {
@@ -264,7 +258,7 @@ local function plus_mark(pen, lit)
 end
 
 function M.marks(edge, o)
-    local W, H, pal, live, out = o.W, o.H, o.pal, o.live, o.out
+    local W, H, pal, live = o.W, o.H, o.pal, o.live
     local pen = pal:map(function(c) return c.pen end)
     local clear = pal:map(function(c) return c.pen .. "00" end)
     local unf = computed({ WS.unfold, live }, function(u, l) return u and l end)
@@ -274,9 +268,7 @@ function M.marks(edge, o)
             local p = place(edge, e, W, H)
             local filled = e.pop or e.urg
             local bd = e.act and (filled and M.ACT_DOT or M.ACT_RING) or (filled and M.DOT or M.RING)
-            local dd = math.floor(p.r * (filled and M.DROP_DOT or M.DROP_RING) * 2 + 0.5) / 2
             local here = e.phase == "in" and e.vis
-            local small = computed({ out, by_ptr }, function(v, bp) return v and here and not e.unf and not bp end)
             return rect {
                 width = 0, height = 0, translate = { x = p.x, y = p.y }, animate = { translate = MOVE },
                 children = {
@@ -288,15 +280,6 @@ function M.marks(edge, o)
                                 or { duration = 80, from = 0 } }
                         end),
                         children = { mark(bd, filled, e.act, pen, clear) },
-                    },
-                    rect {
-                        width = 0, height = 0, translate = { x = p.ox, y = p.oy },
-                        opacity = small:map(function(v) return v and 1 or 0 end),
-                        animate = small:map(function(v)
-                            return { translate = MOVE,
-                                opacity = v and { duration = 140, delay = e.slot * 28 + 230, from = 0 } or { duration = 80, from = 0 } }
-                        end),
-                        children = { mark(dd, filled, e.act, pen, clear) },
                     },
                 },
             }
@@ -434,7 +417,7 @@ end
 -- brings the beads out, one per bead (a fixed pool by slot, so hover names stay put, with a slot for
 -- every bead the edge can show: G.slots), the ⊕, the open drop and its icons. Transparent. Returns
 -- the nodes and every hover signal among them.
--- o: { W, H, gap (niri's), live, out (signals), by_ptr (signal: the pointer brought them out) }
+-- o: { W, H, gap (niri's), live (signal), by_ptr (signal: the pointer brought them out) }
 local function rect_props(r)
     return {
         width = r:map(function(v) return v and v.w or 1 end), height = r:map(function(v) return v and v.h or 1 end),
@@ -598,11 +581,10 @@ function M.hits(edge, o)
 end
 
 -- When the beads come out: while the pointer is on the band, a bead, the ⊕ or the open drop (or a
--- window is dragged), folding 450 ms after it leaves them all; and for 1300 ms after a workspace
--- switch (the rest beads' small drops only) unless the system asks for reduced motion.
+-- window is dragged), folding 450 ms after it leaves them all.
 -- `drops_out` and `by_ptr` are named states. A reload keeps them but drops pending timers, so drops
 -- left out fold again from here.
-M.LINGER_MS, M.SWITCH_MS = 450, 1300
+M.LINGER_MS = 450
 function M.triggers(near_sigs, drops_out, by_ptr)
     local deps = { WS.drag }
     for _, s in ipairs(near_sigs) do deps[#deps + 1] = s end
@@ -628,15 +610,7 @@ function M.triggers(near_sigs, drops_out, by_ptr)
             fold_later(M.LINGER_MS)
         end
     end)
-    local prev = WS.active_key:get()
-    WS.active_key:on_change(function(k)
-        if k ~= "" and prev ~= "" and k ~= prev and not Pal.reduced_motion:get() and not by_ptr:get() then
-            drops_out:set(true)
-            fold_later(M.SWITCH_MS)
-        end
-        if k ~= "" then prev = k end
-    end)
-    if drops_out:get() then fold_later(M.SWITCH_MS) end
+    if drops_out:get() then fold_later(M.LINGER_MS) end
     if not drops_out:get() then
         if M.open:get() ~= "" then M.open:set("") end
         if WS.touched:get() then WS.touched:set(false) end
