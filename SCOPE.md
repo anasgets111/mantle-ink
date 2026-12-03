@@ -43,7 +43,7 @@ out until the owner asks for it.
 | Lock screen | Full: clock, date, password field, feedback, locks before suspend. Tested live with the owner only |
 | Idle | Dim, lock, suspend, and a keep-awake switch |
 | Polkit | An ink password prompt |
-| Power menu | Lock, log out, suspend, reboot, power off; reboot and power off ask to confirm |
+| Power menu | Lock, log out, suspend, reboot, power off, from a power mark at the end of the stroke (and a right click on the clock). Log out, reboot and power off count down 10 s with Confirm and Cancel; a restart due after updates shows on the mark and the card, and the updates card's line opens its countdown (2026-12-03) |
 
 ## Look
 

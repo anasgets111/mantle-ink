@@ -30,7 +30,7 @@ local M = {}
 
 M.USER = os.getenv("USER") or ""
 
--- ctx = { S (the settings), pop, edge, W, H, anchor (the clock's), fill, pal, seen, output }
+-- ctx = { S (the settings), pop, edge, W, H, anchor (the power mark's), fill, pal, seen, output }
 function M.build(ctx)
     local S = ctx.S
     -- The gates: true only when the settings say exactly true and the shell is not dry.
@@ -90,6 +90,11 @@ function M.build(ctx)
 
     -- The lock.
     if gate.lock_screen then
+        -- Locking closes any popup, so a power countdown (power.lua) is cancelled, never left to run
+        -- out behind the lock where its Cancel can't be reached.
+        mantle.lock:on_change(function(l)
+            if type(l) == "table" and l.active == true and ctx.pop:get() ~= "" then ctx.pop:set("") end
+        end)
         surfaces[#surfaces + 1] = Lock.surface { pal = pal, fill = ctx.fill, wash = wash, dim = dim, backdrop = backdrop, user = M.USER }
     end
     local lock_pv = computed({ preview, pv }, function(p, t)
@@ -135,7 +140,7 @@ function M.build(ctx)
     surfaces[#surfaces + 1] = Idle.panel { output = ctx.output, wash = wash, shown = dim,
         mapped = computed({ Idle.mapped, preview }, function(m, p) return m == true or p == "dim" end) }
 
-    -- The power menu, from the clock.
+    -- The power menu, from its mark at the end of the stroke.
     local power = Power.build { pop = ctx.pop, edge = ctx.edge, W = ctx.W, H = ctx.H, anchor = ctx.anchor, fill = ctx.fill,
         seen = ctx.seen, lock_now = lock_now, can_lock = gate.lock_screen, user = M.USER }
 
@@ -154,6 +159,8 @@ function M.build(ctx)
     return {
         surfaces = surfaces, blobs = power.blobs, letters = { power.letters }, hits = power.hits,
         key = power.key, card = power.card,
+        -- The power mark (power.lua): build it once the lettering's fades are known.
+        power_mark = power.mark,
         -- The clock's click: right opens the power menu; anything else is the shell's.
         clock_click = function(button)
             if button == "right" then power.toggle(); return true end

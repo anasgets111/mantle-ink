@@ -1,7 +1,8 @@
 -- The updates card (SCOPE.md: "a count, a card listing them, install from the card"), from
 -- `mantle.updates`: what the last check found, the packages as rows (name, new version), Check now,
 -- and Install, the key blot. While installing: the nib, "3 of 12: name" with a reading of the
--- steps, and pacman's last line; after, how it ended. A due restart shows in vermilion.
+-- steps, and pacman's last line; after, how it ended. A due restart shows in vermilion, as a button
+-- that opens the power card on the reboot countdown (power.lua).
 --
 -- Install is `mantle.updates:install()`, through Act.run (`updates.install`): the engine runs
 -- `pkexec pacman -Syu --noconfirm` (AUR off: `aur` would send every foreign package's name to
@@ -70,6 +71,12 @@ local TEST = {
     reboot = function(o) o.reboot_required, o.packages = true, {} end,
 }
 
+-- The test state (dry shells only), and whether a restart is due to finish an update: the card's
+-- line, the power card's Reboot row and the power mark's dot (power.lua) read it.
+M.test = state("updates_test", "")
+M.reboot_due = computed({ mantle.updates:map(function(u) return u ~= nil and u.reboot_required == true end, false), M.test },
+    function(r, t) return r == true or (Act.dry and t == "reboot") end, false)
+
 -- Opens the card: the one call a mark on the stroke makes.
 function M.open(pop) pop:set("updates") end
 
@@ -80,7 +87,7 @@ function M.build(ctx)
     up:on_change(function(u, prev)
         if prev and prev.installing and u and not u.installing and u.install_exit_code == 0 then up:check() end
     end)
-    local test = state("updates_test", "")
+    local test = M.test
     local fed = K.feed(up, M.FAKE)
     local seen = computed({ fed, test }, function(x, t)
         if not (Act.dry and TEST[t]) then return x end
@@ -126,9 +133,12 @@ function M.build(ctx)
         return string.format("%d to install%s  ·  %s", k, bytes > 0 and ("  ·  " .. K.bytes(bytes) .. " to fetch") or "", when)
     end, "")
     faces[#faces + 1] = K.text(status, 52, 112, 17, { italic = true, width = w - 92, opacity = 0.7, elide = true })
-    faces[#faces + 1] = K.text(K.over(seen, function(u)
-        return u.reboot_required and "Restart to finish the last update" or ""
-    end, ""), 52, 136, 17, { role = "verm", width = w - 92 })
+    -- A due restart: a vermilion button that opens the power card straight into the reboot countdown.
+    local due = K.over(seen, function(u) return u.reboot_required == true end, false)
+    local rf, rh = C.button { id = "updates-restart", pal = K.pal, danger = true, size = 17, name = "Restart to finish the update",
+        text = "Restart to finish the last update", box = { x = 40, y = 121, w = 235, h = 30 }, at = at,
+        visible = K.both(open, due), on_click = function() require("power").arm("reboot") end }
+    add(K.when(due, rf), rh)
 
     -- The list, from an offset.
     local LY = 150

@@ -454,10 +454,8 @@ end
 -- dot when not, a crescent in quiet hours.
 
 function N.mark_at(edge, W, H)
-    local b = G.stroke(edge, W, H)
-    if edge == "top" then return b.x + b.w - 127, b.y + b.h / 2 end
-    if edge == "left" then return b.x + b.w / 2, b.y + b.h - 164 end
-    return b.x + 553, b.y + b.h / 2
+    local h = G.letters(edge, W, H).hist
+    return h.x, h.y
 end
 function N.mark_hit(edge, W, H)
     local x, y = N.mark_at(edge, W, H)

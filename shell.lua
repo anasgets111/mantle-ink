@@ -283,9 +283,9 @@ for _, node in ipairs(cards.blobs) do blobs[#blobs + 1] = node end
 -- The settings window (setwin.lua): its own `window` surface, saving to the owner's settings.lua.
 local SETWIN = require("setwin").build { S = S, pop = pop }
 
--- The session (session.lua): the power menu from the clock, the lock screen, the polkit prompt and
+-- The session (session.lua): the power menu from its mark, the lock screen, the polkit prompt and
 -- idle, the real ones behind settings that default to off.
-local SES = Session.build { S = S, pop = pop, edge = REST_EDGE, W = W, H = H, anchor = AN.cal, fill = FILL, pal = pal,
+local SES = Session.build { S = S, pop = pop, edge = REST_EDGE, W = W, H = H, anchor = AN.power, fill = FILL, pal = pal,
     seen = I.seen, output = Sc.output }
 for _, node in ipairs(SES.blobs) do blobs[#blobs + 1] = node end
 
@@ -306,6 +306,8 @@ end
 local MARKS = Marks.build { edge = REST_EDGE, on_screen = I.edge, W = W, H = H, letters = letters_fade,
     from = (playing() and MV.from ~= "none") and MV.from or nil, from_visible = tick:map(function() return playing() end) }
 Strip.build { edge = REST_EDGE, W = W, H = H }
+-- The power mark at the end of the stroke (power.lua).
+local PMARK = SES.power_mark { on_screen = I.edge, letters = letters_fade }
 -- The tray (tray.lua): the card listing its items blooms from the drawer (pop "trays"), an item's menu
 -- from the same mark (pop "tray"); the notification stack yields to both as to the other cards.
 local TRAY_AT = Marks.anchor(REST_EDGE, "tray", W, H)
@@ -347,6 +349,7 @@ local TIP = Tips.build { edge = REST_EDGE, on_screen = I.edge, W = W, H = H, fil
             glyphs_ptr = pointer("hit-glyphs"), mark_hover = hover("notes-mark"),
             mark_at = function() return NT.mark_at(REST_EDGE, W, H) end }
         for _, x in ipairs(MARKS.sources) do s[#s + 1] = x end
+        if PMARK.source then s[#s + 1] = PMARK.source end
         return s
     end)() }
 for _, node in ipairs(TIP.ink) do blobs[#blobs + 1] = node end
@@ -411,6 +414,7 @@ letters[#letters + 1] = TRAY.letters
 letters[#letters + 1] = TRAY_MENU.letters
 letters[#letters + 1] = carry.letters
 for _, l in ipairs(MARKS.letters) do letters[#letters + 1] = l end
+for _, l in ipairs(PMARK.letters) do letters[#letters + 1] = l end
 letters[#letters + 1] = CAP.letters
 for _, l in ipairs(TIP.letters) do letters[#letters + 1] = l end
 for _, l in ipairs(SES.letters) do letters[#letters + 1] = l end
@@ -453,6 +457,7 @@ for _, h in ipairs(TRAY.hits) do hits[#hits + 1] = h end
 for _, h in ipairs(TRAY_MENU.hits) do hits[#hits + 1] = h end
 for _, h in ipairs(SES.hits) do hits[#hits + 1] = h end
 for _, h in ipairs(MARKS.hits) do hits[#hits + 1] = h end
+for _, h in ipairs(PMARK.hits) do hits[#hits + 1] = h end
 for _, h in ipairs(CAP.hits) do hits[#hits + 1] = h end
 
 -- For tests and scripts (`mantle call world`): the settings this evaluation applied, the edge on

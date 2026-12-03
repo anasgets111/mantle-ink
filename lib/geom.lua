@@ -160,47 +160,63 @@ function M.card(edge, ax, ay, w, h, W, H, swell, after)
 end
 
 -- Lettering anchors on the stroke: the window title, the launcher's search glyph, the status
--- glyphs and the clock. The search glyph sits with the status glyphs on every edge; on the rail
--- just above them, clear of the beads whatever their count (the bar's title moves aside for the
--- beads instead: the shell passes letters.lua where they end).
+-- glyphs, the history mark (`hist`, notes.lua), the clock and the power mark (`power`, power.lua).
+-- The search glyph sits with the status glyphs on every edge; on the rail just above them, clear of
+-- the beads whatever their count (the bar's title moves aside for the beads instead: the shell
+-- passes letters.lua where they end).
+-- The power mark ends the stroke past the clock (2026-12-03): on the bar and the rail it sits in the
+-- stroke's round end, POWER.at px from it, and everything placed from that end (the clock, the
+-- history mark, the status glyphs, the search glyph and the marks' run held against it) sits
+-- POWER.shift px further in than before; on the dock, whose clock is its middle, it sits POWER.dock
+-- px right of the clock, before the status glyphs, and nothing moved.
+M.POWER = { at = 26, shift = { top = 22, left = 8 }, dock = 56 }
 function M.letters(edge, W, H)
     local b = M.stroke(edge, W, H)
     if edge == "top" then
         local r = b.x + b.w
+        local s = M.POWER.shift.top
         return {
             title = { x = b.x + 55, y = b.y + b.h / 2, size = 22 }, -- centred on the stroke
-            search = { x = r - 344, y = b.y + b.h / 2 },
-            glyphs = { x = r - 300, y = b.y + b.h / 2, dir = "row" },
-            clock = { x = r - 62, y = b.y + b.h / 2, size = 27, rotate = 0 },
+            search = { x = r - 344 - s, y = b.y + b.h / 2 },
+            glyphs = { x = r - 300 - s, y = b.y + b.h / 2, dir = "row" },
+            hist = { x = r - 127 - s, y = b.y + b.h / 2 },
+            clock = { x = r - 62 - s, y = b.y + b.h / 2, size = 27, rotate = 0 },
+            power = { x = r - M.POWER.at, y = b.y + b.h / 2 },
         }
     end
     if edge == "left" then
         local bottom = b.y + b.h
+        local s = M.POWER.shift.left
         return {
-            search = { x = b.x + b.w / 2, y = bottom - 370 },
-            glyphs = { x = b.x + b.w / 2, y = bottom - 330, dir = "column" },
-            clock = { x = b.x + b.w / 2, y = bottom - 74, size = 21, rotate = -90 },
+            search = { x = b.x + b.w / 2, y = bottom - 370 - s },
+            glyphs = { x = b.x + b.w / 2, y = bottom - 330 - s, dir = "column" },
+            hist = { x = b.x + b.w / 2, y = bottom - 164 - s },
+            clock = { x = b.x + b.w / 2, y = bottom - 74 - s, size = 21, rotate = -90 },
+            power = { x = b.x + b.w / 2, y = bottom - M.POWER.at },
         }
     end
     if edge == "bottom" then
         return {
             search = { x = b.x + 130, y = b.y + b.h / 2 },
             glyphs = { x = b.x + b.w - 214, y = b.y + b.h / 2, dir = "row" },
+            hist = { x = b.x + 553, y = b.y + b.h / 2 },
             clock = { x = W / 2, y = b.y + b.h / 2, size = 26, rotate = 0 },
+            power = { x = W / 2 + M.POWER.dock, y = b.y + b.h / 2 },
         }
     end
     return {}
 end
 
 -- Where each popup leaves the stroke: the calendar at the clock, quick settings at the glyphs, the
--- launcher at its search glyph. (Notifications leave from M.note_anchor, clear of the beads.)
+-- launcher at its search glyph, the power card at the power mark. (Notifications leave from
+-- M.note_anchor, clear of the beads.)
 function M.anchors(edge, W, H)
     local L, b = M.letters(edge, W, H), M.stroke(edge, W, H)
     local cx, cy = b.x + b.w / 2, b.y + b.h / 2
     if edge == "left" then
-        return { cal = { cx, L.clock.y }, qs = { cx, L.glyphs.y + 59 }, launch = { cx, L.search.y } }
+        return { cal = { cx, L.clock.y }, qs = { cx, L.glyphs.y + 59 }, launch = { cx, L.search.y }, power = { cx, L.power.y } }
     end
-    return { cal = { L.clock.x, cy }, qs = { L.glyphs.x + 72, cy }, launch = { L.search.x, cy } }
+    return { cal = { L.clock.x, cy }, qs = { L.glyphs.x + 72, cy }, launch = { L.search.x, cy }, power = { L.power.x, cy } }
 end
 
 -- The notification's anchor with `n` workspaces. On the dock it sits between the last bead and the
@@ -383,20 +399,28 @@ function M.tip(edge, x, y, w, h, deep, W, H, reach)
     return { ox = cx - x, oy = oy, neck = reach }
 end
 
--- Hit areas on the stroke, in frame pixels: the clock, the search glyph and the status glyphs (the
--- beads' and drops' are below). The shell puts its handlers here.
+-- Hit areas on the stroke, in frame pixels: the clock, the search glyph, the status glyphs and the
+-- power mark (the beads' and drops' are below). The shell puts its handlers here. The clock's
+-- reaches 50 px either side of it, except where it meets the power mark's: on the bar and the rail
+-- the power mark takes the rest of the stroke to its end; on the dock the gap from 14 px before the
+-- mark to the status glyphs' hit area.
 function M.hits(edge, W, H)
     local L, b = M.letters(edge, W, H), M.stroke(edge, W, H)
     if not L.clock then return {} end
     local o = {}
     if edge == "left" then
-        o.clock = { x = b.x, y = L.clock.y - 50, w = b.w, h = 100 }
+        local p0 = L.power.y - 8
+        o.clock = { x = b.x, y = L.clock.y - 50, w = b.w, h = math.min(100, p0 - (L.clock.y - 50)) }
         o.search = { x = b.x, y = L.search.y - 22, w = b.w, h = 44 }
         o.glyphs = { x = b.x, y = L.glyphs.y - 8, w = b.w, h = 134 }
+        o.power = { x = b.x, y = p0, w = b.w, h = b.y + b.h - p0 }
     else
-        o.clock = { x = L.clock.x - 50, y = b.y, w = 100, h = b.h }
+        local p0 = edge == "top" and L.power.x - 8 or L.power.x - 14
+        o.clock = { x = L.clock.x - 50, y = b.y, w = math.min(100, p0 - (L.clock.x - 50)), h = b.h }
         o.search = { x = L.search.x - 22, y = b.y, w = 44, h = b.h }
         o.glyphs = { x = L.glyphs.x - 8, y = b.y, w = 160, h = b.h }
+        local p1 = edge == "top" and b.x + b.w or o.glyphs.x
+        o.power = { x = p0, y = b.y, w = p1 - p0, h = b.h }
     end
     return o
 end
