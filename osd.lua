@@ -86,7 +86,7 @@ local function key(name)
     return rect { width = 34, height = 30, children = {
         rect { width = 32, height = 26, translate = { x = 1, y = 2 }, radius = 6, border_width = 1.8, border_color = PEN,
             animate = { border_color = FADE } },
-        Pen.label(Lt.pal, name:map(function(s) return (s:match("%a+") or "?"):sub(1, 2) end), 17, 15, 14,
+        Pen.label(Lt.pal, name:map(function(s) return (s:match("%a+") or "?"):sub(1, 2):upper() end), 17, 15, 14,
             { align = "center", width = 30, spacing = 0.4 }),
     } }
 end

@@ -74,8 +74,8 @@ end)
 local pop = state("modal", "")
 
 -- ---------------------------------------------------------------------------------------------
--- The layout's short name: xkb's keyboard indicator (`shortDescription`, "en" for English (US),
--- "ar" for Arabic (Egypt)), found in xkeyboard-config's rules by the display name, which is all
+-- The layout's short name, in capitals: xkb's keyboard indicator (`shortDescription`, "EN" for
+-- English (US), "AR" for Arabic (Egypt)), found in xkeyboard-config's rules by the display name, which is all
 -- `mantle.keyboard` gives. Looked up once per name (named state, so a reload keeps them; a name
 -- with no indicator is kept as false); while unknown, or without one (a variant's entry often has
 -- none), the name's first two letters.
@@ -101,8 +101,8 @@ local function learn(desc)
 end
 local function short_of(desc, map)
     local s = map and map[desc]
-    if type(s) == "string" and s ~= "" then return s:lower() end
-    return (desc:match("%a+") or "?"):sub(1, 2):lower()
+    if type(s) == "string" and s ~= "" then return s:upper() end
+    return (desc:match("%a+") or "?"):sub(1, 2):upper()
 end
 
 -- ---------------------------------------------------------------------------------------------
