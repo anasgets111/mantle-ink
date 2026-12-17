@@ -33,7 +33,7 @@ out until the owner asks for it.
 | Quick settings | Brightness, airplane mode, keyboard backlight, dark mode (sets the system's colour scheme, as the default config did; asked for 2026-12-01) |
 | System stats | A card |
 | Phone | KDE Connect card |
-| Calendar | As in the film |
+| Calendar | A month card from the clock, Sunday first: today ringed, the picked day underlined; ‹ ›, the wheel and Page Up/Down change the month, arrows move the day, Home goes to today |
 | Screenshots and recording | Screen or region; a recording toggle |
 
 ## Session

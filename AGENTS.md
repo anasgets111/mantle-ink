@@ -18,14 +18,15 @@ owner picked; build nothing else without asking.
 | Path | Holds |
 | --- | --- |
 | `shell/` | The desktop: one Mantle config. `shell/lib/` holds the modules it requires |
-| `rigs/` | Small configs that answer one question each, with a `NOTES.md` giving the answer |
+| `rigs/` | Small configs that answer one question each; a new rig gets a `NOTES.md` with the answer |
 | `tools/` | `nest.sh` (test beds) and the bed's `nest-inner.kdl` (`nest-inner-gaps11.kdl`: the owner's gap) and `nest-bus.conf`; `userbed.sh` (a bed's test settings directory); `luals.sh` (lua-language-server over `shell/` with Mantle's stubs, per `.luarc.json`) |
 | `build/` | Generated: screenshots, bed state. Never committed |
 
 ## Rules
 
-- Test in a bed (`tools/nest.sh`), never on the real desktop unless the owner asks. The owner's
-  desktop runs Ink live (below): never stop, restart or `mantle stop` it; only the lead does.
+- Test in a bed (`tools/nest.sh`), never on the real desktop unless the owner asks. If the owner's
+  desktop runs Ink from this checkout (below), never stop, restart or `mantle stop` it; only the
+  lead does.
 - Stop every bed and unit you start; `tools/nest.sh list` is empty when you finish. Wrap `grim`,
   `niri msg` and `mantle` calls against a bed in `timeout`.
 - Never call `mantle.lock:lock()`, except live with the owner.
@@ -34,8 +35,8 @@ owner picked; build nothing else without asking.
     from its start. With a `lock` declared, any suspend (a lid close, a power menu) locks first. The
     shell gates its lock behind `lock_screen` (off by default, never in a dry shell); it goes on
     only in a session with the owner.
-  - The main checkout links `shell/user` to the owner's `~/.config/ink`, gates included. So every
-    bed that runs `shell` gets a test directory, and a worktree never gets the link:
+  - The main checkout may link `shell/user` to the owner's `~/.config/ink`, gates included. So
+    every bed that runs `shell` gets a test directory, and a worktree never gets the link:
     `tools/userbed.sh build/NAME/user`, then
     `NEST_SETENV="INK_DRY=1 INK_USER_DIR=/abs/build/NAME/user XDG_CACHE_HOME=/abs/build/NAME/cache"`;
     the shell then reads `shell/bed` and never `shell/user` (`shell/userdir.lua`).
@@ -67,9 +68,9 @@ owner picked; build nothing else without asking.
 
 ## The live copy
 
-The owner runs Ink from this checkout, with `shell/user` linked to `~/.config/ink` (ignored), and
-the running shell reloads on every save. So `main` is live: commit to it only what passed the list
-below.
+If the owner runs Ink from this checkout, with `shell/user` linked to `~/.config/ink` (ignored),
+the running shell reloads on every save, so `main` is live. Either way, commit to `main` only what
+passed the list below.
 
 Passing needs more than `mantle check`: one bad list key freezes a whole surface while every
 command still exits 0 (`ENGINE.md`). Before each commit to `main`:

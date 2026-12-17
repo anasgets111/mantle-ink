@@ -16,8 +16,8 @@
 -- tweens in step with the fills on the same entry.
 local M = {}
 
--- `tint`: what paper.frag mixes its grain, fibres and vignette towards (rgb in 0..1). Day is the
--- film's paper.frag; night is rigs/paper's night form (night paper x 1.9 + 0.08, x 1.6 + 0.06 and
+-- `tint`: what paper.frag mixes its grain, fibres and vignette towards (rgb in 0..1). Day is
+-- shaders/paper.frag's own; night is rigs/paper's night form (night paper x 1.9 + 0.08, x 1.6 + 0.06 and
 -- x 0.55), so at night the vignette darkens.
 M.DAY = {
     paper = "#f3eee3", fill = "#121118", body = "#262530", pen = "#f3eee3", verm = "#b5452f",

@@ -1,6 +1,6 @@
 -- Where the ink rests for each edge, in frame pixels: the strokes, the pressure swells, the
 -- workspace beads and the drops they drip, the lettering anchors and the exclusive zones. Numbers
--- come from the HTML draft Ink was designed in (the demo's reference/ink-draft.html, a 1600x900
+-- come from the HTML draft Ink was designed in (not in this repo; a 1600x900
 -- frame) scaled by 1.2, and the beads from rigs/drops (option C); edges that depend on the frame
 -- size are measured from its right or bottom. The shell, the drops and the moves all read this
 -- module, so a blob and its hit area agree.

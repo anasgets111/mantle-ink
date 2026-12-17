@@ -21,7 +21,7 @@ config once: `ln -s ~/.config/ink shell/user`. The shell reloads on every save.
 | Path | Holds |
 | --- | --- |
 | `shell/` | The desktop: one Mantle config |
-| `rigs/` | Small configs that each answer one question, with a `NOTES.md` giving the answer |
+| `rigs/` | Small configs that each answer one question; most have a `NOTES.md` with the answer |
 | `tools/` | `nest.sh` runs a nested niri as a test bed; `luals.sh` type-checks `shell/` |
 
 `just` runs the gate: `mantle -c shell check` and lua-language-server. `ENGINE.md` lists the engine
