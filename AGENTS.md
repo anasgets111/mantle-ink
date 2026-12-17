@@ -34,9 +34,9 @@ owner picked; build nothing else without asking.
     from its start. With a `lock` declared, any suspend (a lid close, a power menu) locks first. The
     shell gates its lock behind `lock_screen` (off by default, never in a dry shell); it goes on
     only in a session with the owner.
-  - Never link `shell/user` (the owner's `~/.config/ink`) into a bed's checkout: the owner's gates
-    would come with it. A bed that needs the owner's settings (the settings window) gets a test
-    directory instead: `tools/userbed.sh build/NAME/user`, then
+  - The main checkout links `shell/user` to the owner's `~/.config/ink`, gates included. So every
+    bed that runs `shell` gets a test directory, and a worktree never gets the link:
+    `tools/userbed.sh build/NAME/user`, then
     `NEST_SETENV="INK_DRY=1 INK_USER_DIR=/abs/build/NAME/user XDG_CACHE_HOME=/abs/build/NAME/cache"`;
     the shell then reads `shell/bed` and never `shell/user` (`shell/userdir.lua`).
   - The first read of `mantle.polkit` registers Mantle as the authentication agent for the owner's
