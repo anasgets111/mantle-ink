@@ -1,14 +1,13 @@
 # Ink
 
-A desktop for niri drawn as one ink on paper, built on Mantle. It grows from the shell in the film
-repo (`<demo repo>`, branch `ink`), which is read-only from here. `SCOPE.md`
-lists the features the owner picked; build nothing else without asking.
+A desktop for niri drawn as one ink on paper, built on Mantle. `SCOPE.md` lists the features the
+owner picked; build nothing else without asking.
 
 ## Engine
 
-- The installed `mantle` (0.16.3) is the engine. Its source and docs are at
-  `../../mantle` (docs at 0.16.3): read them, never edit, build or commit there,
-  never replace the installed binary. When the docs and the binary disagree, the binary wins; write
+- The installed `mantle` (0.17 or later) is the engine. Its source and docs are in the Mantle
+  repo, `../../mantle` from here: read them, never edit, build or commit there, never replace the
+  installed binary. When the docs and the binary disagree, the binary wins; write
   the difference in the rig's or the shell's notes.
 - An engine bug gets a minimal repro under `rigs/` and a line to the owner. Don't file issues.
 - niri only for now, but no compositor hardcoding: read and act through Mantle's capabilities
@@ -63,28 +62,27 @@ lists the features the owner picked; build nothing else without asking.
 - Heavy jobs on at most half the cores (10), ffmpeg included.
 - Commit no image, video or audio files. Fonts are installed system fonts: P052 and JetBrainsMono
   Nerd Font Mono so far; name any new one in the notes.
-- No git remote; never create or push to a GitHub repo.
 - One commit per coherent change, its message saying what and why. Agents working in parallel
   don't commit; the lead reviews and commits.
 
 ## The live copy
 
-The owner's desktop runs Ink from `<live checkout>`, a worktree of this repo on branch
-`live`, as the user unit `ink-shell`. Nobody edits files there. The lead promotes `main` to it with
-`git -C <live checkout> merge --ff-only main`, and the running shell reloads itself.
+The owner runs Ink from this checkout, with `shell/user` linked to `~/.config/ink` (ignored), and
+the running shell reloads on every save. So `main` is live: commit to it only what passed the list
+below.
 
-A promotion needs more than `mantle check`: one bad list key freezes a whole surface while every
-command still exits 0 (`ENGINE.md`). Before each one:
+Passing needs more than `mantle check`: one bad list key freezes a whole surface while every
+command still exits 0 (`ENGINE.md`). Before each commit to `main`:
 
 1. `mantle -c shell check`.
 2. The new shell in a bed: `mantle -c <cfg> call world` shows no `error` and no `rescue`.
 3. Flip a state (`mantle -c <cfg> set ...`) and see a grab change.
 4. `mantle -c <cfg> log` shows nothing new beyond the known warnings.
 
-Agents working in parallel on `shell/` each get a worktree, `../NAME` on
-branch `NAME`. They run the main checkout's bed script by its absolute path,
-`tools/nest.sh`, from their own worktree: the bed state lives in the main
-checkout's `build/nest`, and configs resolve from the current directory.
+Agents working in parallel on `shell/` each get a worktree on branch `NAME`. They run the main
+checkout's `tools/nest.sh` by its absolute path from their own worktree: the bed state lives in the
+main checkout's `build/nest`, and configs resolve from the current directory. The rig scripts find
+it with `git rev-parse --git-common-dir`.
 
 ## Checks
 
