@@ -644,7 +644,7 @@ end
 -- The nib's pointed ends are a stepped taper: three untapered strokes on one `A` arc, each trimmed a
 -- little shorter and drawn a little wider, so the engine's taper never runs. A `taper_start`/
 -- `taper_end` on a trimmed curve, a single `A` arc included, draws hairs across the stroke in about
--- one frame in five while the trims move (ENGINE.md, rigs/controls-kit/probe). Every motion is a
+-- one frame in five while the trims move (an engine gap). Every motion is a
 -- keyframe loop, sampled once here: no Lua runs while it turns.
 --
 -- C.busy { id, pal, on = <boolean signal>, label = "Scanning for networks" }

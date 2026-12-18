@@ -4,7 +4,7 @@
 -- The picture never reaches the renderer: prep.py, a child process (`process.capture`, off the
 -- renderer, niced, numpy capped at 4 threads), redraws it once per picture and screen size into
 -- two screen-sized PNGs under ${XDG_CACHE_HOME:-~/.cache}/ink/paper/, and the shader samples those
--- (ENGINE.md: a shader's image decodes on the renderer's main thread, 840 ms for a 7680x4320 JPEG).
+-- (an engine gap: a shader's image decodes on the renderer's main thread, 840 ms for a 7680x4320 JPEG).
 -- Until the result lands the plain paper shows; then the drawing fades in over it (`from` 0).
 -- A new picture or screen size fades its drawing in over the old one, which then goes. A missing
 -- or unreadable file, a missing Python or module (numpy, PIL, scipy: DESIGN.md, 2026-12-01) logs

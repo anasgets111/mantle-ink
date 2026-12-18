@@ -2,7 +2,7 @@
 -- when it has one, else the colour icon, both through shaders/oneink.frag ("cut", auto polarity),
 -- which draws a symbolic icon as one flat mark and a colour one as a ring with its glyph.
 --
--- Lua can't ask whether an icon name exists (ENGINE.md), so the `*-symbolic.svg` names in the
+-- Lua can't ask whether an icon name exists (an engine gap), so the `*-symbolic.svg` names in the
 -- active theme, what it inherits and hicolor are listed with `find` on each evaluation that starts
 -- the config (about 4 400 names here, under 0.1 s; a reload resets Lua globals, so it lists again).
 -- Until the list lands, a name draws as itself.

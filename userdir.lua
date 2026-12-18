@@ -1,12 +1,12 @@
--- Where the owner's settings live, and how the shell reads them (shell/NOTES.md, "Settings window").
+-- Where the owner's settings live, and how the shell reads them (NOTES.md, "Settings window").
 --
 -- `require` searches only the config directory, and the reload watcher follows linked directories,
--- so the owner's settings come in through a link inside `shell/`:
+-- so the owner's settings come in through a link in the config dir:
 --
---   live   `shell/user` -> ~/.config/ink, as each checkout has always made it; the module is
+--   live   `user` -> ~/.config/ink, as each checkout has always made it; the module is
 --          `user.settings`. INK_USER_DIR unset.
---   a bed  INK_USER_DIR=/abs/test/dir (passed with NEST_SETENV), and `shell/bed` -> that directory
---          (gitignored, made by `tools/userbed.sh`); the module is `bed.settings`. `shell/user` is
+--   a bed  INK_USER_DIR=/abs/test/dir, and `bed` -> that directory
+--          (gitignored); the module is `bed.settings`. `user` is
 --          never read, so a checkout that has the owner's link can't hand the owner's gates to a
 --          bed, and nothing in a bed ever names ~/.config/ink.
 --
@@ -59,8 +59,8 @@ function U.check(dry, done)
         if not l then return done(false, "realpath gave no answer") end
         if dry and d == r then return done(false, "a dry shell never saves to ~/.config/ink") end
         if l ~= d then
-            local how = U.bed and ("ln -sfn " .. U.dir .. " shell/bed") or "ln -s ~/.config/ink shell/user"
-            return done(false, string.format("shell/%s doesn't lead to %s (%s)", U.link, U.dir, how))
+            local how = U.bed and ("ln -sfn " .. U.dir .. " bed") or "ln -s ~/.config/ink user"
+            return done(false, string.format("%s doesn't lead to %s (%s)", U.link, U.dir, how))
         end
         done(true)
     end)

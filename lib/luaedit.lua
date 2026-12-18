@@ -318,7 +318,7 @@ end
 
 -- ---------------------------------------------------------------------------------------------
 E.TEMPLATE = [[
--- Ink: the owner's settings, the same shape as the repo's shell/settings.lua and applied after it.
+-- Ink: the owner's settings, the same shape as the repo's settings.lua and applied after it.
 -- Save by hand to apply. The settings window rewrites only the values it changes and keeps every
 -- other line, these comments included.
 return function(_ENV)

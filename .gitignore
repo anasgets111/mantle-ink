@@ -1,5 +1,3 @@
 build/
-__pycache__/
-shell/user
-shell/bed
-rigs/settingswin/save/user
+user
+bed

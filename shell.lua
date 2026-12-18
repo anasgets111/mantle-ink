@@ -49,10 +49,10 @@ if ok and type(apply) == "function" then
     local ran, err = pcall(apply, S)
     if not ran then load_err = tostring(err) end
 end
--- Then the owner's own settings, kept out of the repo: `shell/user` is a symlink (gitignored) to
+-- Then the owner's own settings, kept out of the repo: `user` is a symlink (gitignored) to
 -- `~/.config/ink`, so `user/settings.lua` there is required, watched and reloaded like any module,
 -- and personal values (the wallpaper's path) never reach a commit. Absent, nothing happens. A bed
--- with INK_USER_DIR reads `shell/bed` instead (userdir.lua).
+-- with INK_USER_DIR reads `bed` instead (userdir.lua).
 local UD = require("userdir")
 load_err = UD.apply(S) or load_err
 if S.edge ~= "top" and S.edge ~= "left" and S.edge ~= "bottom" then S.edge = "top" end

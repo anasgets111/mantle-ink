@@ -30,7 +30,7 @@
 -- arrival; a push that keeps the kind starts nothing), the run-dry shiver once a `beat` at 5 % and
 -- under, the connecting arcs looping while a join lasts. Everything else is still.
 --
--- Engine: a tapered stroke over trimmed curves leaves stray marks (ENGINE.md), so every trimmed
+-- Engine: a tapered stroke over trimmed curves leaves stray marks (an engine gap), so every trimmed
 -- stroke here is a single `A` arc or a polyline, and no stroke over curves is both tapered and
 -- dashed (a dash cuts the stroke the way a trim does).
 local Pen = require("lib.pen")
@@ -114,7 +114,7 @@ end
 --   "searching"   Wi-Fi on, joined to nothing: the empty fan
 --   "offline"     anything else: no Wi-Fi hardware and no route
 -- `vpn` rides on top of every kind: a saved VPN or WireGuard profile is active. NetworkManager
--- profiles only; a tunnel brought up outside it is invisible (ENGINE.md).
+-- profiles only; a tunnel brought up outside it is invisible (an engine gap).
 function M.network_state(n, r)
     if type(n) ~= "table" then return { kind = "none", vpn = false } end
     local radios = type(r) == "table" and r.radios or {}
@@ -410,7 +410,7 @@ local function cell(s, R, o)
     local dry = kind == "critical" and s.dry and o.dry ~= false
     local skip = dry or kind == "empty"
     local pen = s.alarm == "critical" and R.verm or R.pen
-    -- A dashed outline takes no taper: each dash would be a tapered run over curves (ENGINE.md).
+    -- A dashed outline takes no taper: each dash would be a tapered run over curves (an engine gap).
     add({ P { commands = CELL_PATH, stroke = pen, taper_start = skip and 0 or 1.5, taper_end = skip and 0 or 5,
         stroke_dash = skip and DRY or nil, opacity = kind == "empty" and 0.7 or (dry and 0.9 or 1) } })
     if kind == "full" or kind == "held" then
@@ -758,7 +758,7 @@ function M.weather(st, pal, o)
     return glyph(o.temp and M.W.weather_temp or M.W.weather, st, o, function(s) return weather(s, R, o) end)
 end
 
--- The drawing kit, for marks drawn elsewhere in the same family (shell/marks.lua): the path
+-- The drawing kit, for marks drawn elsewhere in the same family (marks.lua): the path
 -- helpers, the role cache, the glyph box (with `fade` on every colour), keyframes and the
 -- temperature's lettering.
 M.kit = { P = P, Mv = Mv, Ln = Ln, Qd = Qd, Cb = Cb, Ar = Ar, Zz = Zz, poly = poly, disc = disc, rrect = rrect,

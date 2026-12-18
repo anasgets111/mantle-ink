@@ -20,7 +20,7 @@
 -- For keybinds: `mantle -c <cfg> call shot '"screen"'` (or `'"region"'`), `mantle -c <cfg> call
 -- record` (toggles). `mantle -c <cfg> call capture` reports.
 --
--- The card (pop "capture") hangs from the capture mark on the stroke (shell/marks.lua): "Whole
+-- The card (pop "capture") hangs from the capture mark on the stroke (marks.lua): "Whole
 -- screen" and "A region" as list rows, and the recording as the ink-well switch.
 local G = require("lib.geom")
 local Act = require("lib.act")
@@ -38,7 +38,7 @@ local pop = state("modal", "")
 -- SIGINT lets the recorder finish the file.
 local recorder = session_process { name = "ink-record", stop_signal = "INT" }
 -- A dry shell never starts the recorder: its switch flips this stand-in instead, and `marks_fake`'s
--- `recording` (shell/marks.lua) forces the mark on.
+-- `recording` (marks.lua) forces the mark on.
 local rec_dry = state("rec_dry", false)
 local last = state("capture_last", { what = "", file = "" })
 local card_now = nil -- the card's rect signal, once built

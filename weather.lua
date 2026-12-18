@@ -1,6 +1,6 @@
 -- The weather on the stroke (SCOPE.md: "a city the owner sets; no IP lookup"): Open-Meteo's
 -- current weather for the settings' `weather = { city = "Cairo", lat = 30.04, lon = 31.24 }`,
--- drawn by lib/glyphs.lua's weather drawings with the temperature (shell/marks.lua places it). No
+-- drawn by lib/glyphs.lua's weather drawings with the temperature (marks.lua places it). No
 -- setting, or one without numeric lat and lon, means no weather: nothing is fetched or drawn.
 --
 -- Fetching: `curl` through `process.capture`, at most once every 30 minutes, whatever reloads or
@@ -23,7 +23,7 @@ local URL = "https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s&cur
 local cache = state("weather_cache", false) -- { key, at, attempt, city, cw = { code, is_day, temp, time } }
 
 local function path()
-    if Act.dry then return (mantle.config_dir:gsub("/[^/]+$", "")) .. "/build/marks/weather.json" end
+    if Act.dry then return mantle.config_dir .. "/build/marks/weather.json" end
     local xdg = os.getenv("XDG_CACHE_HOME")
     if xdg and xdg:sub(1, 1) == "/" then return xdg .. "/ink/weather.json" end
     return "~/.cache/ink/weather.json"

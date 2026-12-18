@@ -1,5 +1,5 @@
 -- Gates for faded subtrees. A colour emoji in a `text` ignores opacity: its own, every ancestor's
--- and a transparent foreground (ENGINE.md, rigs/emoji). A subtree that fades to 0 but stays mounted
+-- and a transparent foreground (an engine gap). A subtree that fades to 0 but stays mounted
 -- (a closed card, the history, an edge's lettering at a hidden edge) still draws every emoji in the
 -- outside text it holds, over the windows. Only `visible = false` hides one.
 --

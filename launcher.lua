@@ -45,7 +45,7 @@ local RATES_TTL, RETRY, RETRY_KILLED = 86400, 3600, 5
 
 -- In a bed (INK_DRY) the store lives in the checkout's build/, so a test never touches the live one.
 local function store_path()
-    if Act.dry then return (mantle.config_dir:gsub("/[^/]+$", "")) .. "/build/launcher/state.json" end
+    if Act.dry then return mantle.config_dir .. "/build/launcher/state.json" end
     return "~/.local/state/ink/launcher.json"
 end
 local store = persistent_table { path = store_path(), defaults = { usage = {}, rates = {}, rates_at = 0 } }

@@ -5,7 +5,7 @@
 -- Colours are never written here: callers pass a palette signal (lib/palette.lua's `of`) and a
 -- role name, and get a signal of that role's colour back.
 --
--- Tapered strokes (ENGINE.md, rigs/controls-kit/probe): where a taper reaches full width, a stroke
+-- Tapered strokes (an engine gap): where a taper reaches full width, a stroke
 -- can draw a 1 px hair across itself or a speck beside it, seen on curves, on one `A` arc, and on a
 -- straight `L` that slopes. Seen nowhere on an exactly level line. So here a tapered stroke whose
 -- trims move is level wherever a taper ends: `P.rule` is one level `L`, and `P.track` starts with a

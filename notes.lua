@@ -58,7 +58,7 @@ local pop = state("modal", "")
 -- The muted apps, by app name. In a bed (INK_DRY) the file lives in the checkout's build/, so a
 -- test never mutes an app on the live desktop.
 local function store_path()
-    if Act.dry then return (mantle.config_dir:gsub("/[^/]+$", "")) .. "/build/notes/state.json" end
+    if Act.dry then return mantle.config_dir .. "/build/notes/state.json" end
     return "~/.local/state/ink/notes.json"
 end
 local store = persistent_table { path = store_path(), defaults = { muted = {} } }

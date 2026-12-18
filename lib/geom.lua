@@ -38,7 +38,7 @@ function M.dock_ext(n) return M.BEAD.step * math.max(0, (n or 1) - 1) end
 -- How many beads `edge` can show on a W x H screen: along the bar and the rail to the screen's far
 -- edge, on the dock until it has grown past the screen's left edge. Each gets a hit area, so every
 -- bead on screen takes clicks whatever the count. Past them the stroke runs into the search glyph,
--- the status glyphs and the clock (shell/NOTES.md gives the count per edge where each is met).
+-- the status glyphs and the clock (NOTES.md gives the count per edge where each is met).
 function M.slots(edge, W, H)
     local b = M.BEAD
     if edge == "top" then return math.floor((W - b.x0) / b.step) + 1 end
@@ -109,7 +109,7 @@ end
 -- keep the drops in the stroke at rest); the others are MARGIN. niri adds no gap to a window
 -- maximized to the edges (the owner's windows open so), so the zones are its offsets: 6 px under
 -- the stroke and 11 px off the other edges, the bar's ends on its sides. A plain tile sits niri's
--- `gaps` further in (shell/NOTES.md, "Screen use").
+-- `gaps` further in (NOTES.md, "Screen use").
 M.RESERVE = { top = M.EDGE + M.TH + M.CLEAR, left = M.EDGE + M.TH + M.CLEAR, bottom = M.EDGE + M.DOCK_TH + M.CLEAR }
 function M.zones(edge)
     local m = M.MARGIN
@@ -236,7 +236,7 @@ function M.note_anchor(edge, n, W, H)
 end
 
 -- ---------------------------------------------------------------------------------------------
--- The system marks on the stroke (shell/marks.lua: the tray's drawer, the capture mark, the layout,
+-- The system marks on the stroke (marks.lua: the tray's drawer, the capture mark, the layout,
 -- the weather, updates, Caps Lock and the privacy marks), one run along the stroke from a held end
 -- (2026-12-01: the apps left the stroke and the tray is one mark, so the run holds marks only):
 --   bar   right-aligned against the search glyph, growing left into the title's room; never past
@@ -343,7 +343,7 @@ function M.title_end(s, W, H)
 end
 
 -- ---------------------------------------------------------------------------------------------
--- A workspace's drop opened by the pointer (shell/drops.lua): a pill holding its windows' app icons,
+-- A workspace's drop opened by the pointer (drops.lua): a pill holding its windows' app icons,
 -- PILL.cols to a row and at most PILL.rows rows (past that the last cell is "+N"), hanging where
 -- the small drop hangs (its near side at the drop's), on a neck from the bead.
 M.PILL = { pitch = 36, icon = 24, pad = 4, cols = 6, rows = 3, neck = 12 }
@@ -378,7 +378,7 @@ function M.pill(edge, slot, n, count, W, H)
 end
 
 -- ---------------------------------------------------------------------------------------------
--- Tooltips (shell/tips.lua): a small drop hanging off the stroke on a neck, a pill `w` x `h` with
+-- Tooltips (tips.lua): a small drop hanging off the stroke on a neck, a pill `w` x `h` with
 -- the name in it. It hangs towards the windows from the item at (x, y) on the stroke's centre line:
 -- SHALLOW px past the stroke's side, or, for a bead (`deep`), past where its dripped drop hangs, or
 -- `reach` px from the centre line when given (a drop's icon: past its pill).

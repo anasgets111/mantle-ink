@@ -10,22 +10,14 @@ stroke; the launcher, notifications, media, Wi-Fi, Bluetooth and power open as i
 Needs Mantle 0.17 or later and niri. Fonts: P052 and JetBrainsMono Nerd Font Mono.
 
 ```sh
-mantle -c shell
+mantle -c /path/to/mantle-ink
 ```
 
 Settings live in `~/.config/ink/settings.lua`, optional. To use them, link the folder into the
-config once: `ln -s ~/.config/ink shell/user`. The shell reloads on every save.
+config once: `ln -s ~/.config/ink user`. The shell reloads on every save.
 
-## Layout
-
-| Path | Holds |
-| --- | --- |
-| `shell/` | The desktop: one Mantle config |
-| `rigs/` | Small configs that each answer one question; most have a `NOTES.md` with the answer |
-| `tools/` | `nest.sh` runs a nested niri as a test bed; `luals.sh` type-checks `shell/` |
-
-`just` runs the gate: `mantle -c shell check` and lua-language-server. `ENGINE.md` lists the engine
-behaviour Ink works around.
+`shell.lua` is the entry, `lib/` and `cards/` hold the modules it requires, `shaders/` its GLSL and
+`prep.py` the wallpaper pre-pass. `just` runs the gate: `mantle check -c .` and lua-language-server.
 
 ## License
 
