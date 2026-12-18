@@ -1,5 +1,4 @@
--- The run of marks on the stroke, laid out per edge by lib/geom.lua's strip (NOTES.md, "Beads,
--- the ⊕ and the tray mark"): the system marks (marks.lua), the tray's drawer first, held against
+-- The run of marks on the stroke, laid out per edge by lib/geom.lua's strip: the system marks (marks.lua), the tray's drawer first, held against
 --   bar   the search glyph, growing left into the title's room
 --   rail  the search glyph, growing up towards the notification's neck
 --   dock  the history mark, growing right; the dock's own length follows (`xr`)

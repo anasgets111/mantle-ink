@@ -1,4 +1,4 @@
--- The background: Ink's paper, and over it the wallpaper redrawn as ink (rigs/paper's pen v3, the
+-- The background: Ink's paper, and over it the wallpaper redrawn as ink (pen v3, the
 -- owner's pick), when `settings.lua` names one with `wallpaper = "/abs/path"`.
 --
 -- The picture never reaches the renderer: prep.py, a child process (`process.capture`, off the
@@ -27,7 +27,7 @@ M.DIR = cache_dir()
 M.FADE_IN = { duration = 1200, easing = "in_out_sine", from = 0 }
 M.TIMEOUT_S = 120 -- a pre-pass still running after this is killed (and warned about)
 
--- rigs/paper's `pen` preset, less what the pre-pass decides (`gamma`, the line maps).
+-- The `pen` preset, less what the pre-pass decides (`gamma`, the line maps).
 local PEN = {
     tones = 3, wash = 0.32, wash_n = 0.35, wet = 0.2, wobble = 0.05, soft = 0.025, gran = 0.35,
     line = 1, hatch = 0.85, hatch_n = 0.5, hatch_px = 5.5, hatch_at = 0.5,

@@ -1,5 +1,4 @@
--- Ink's controls, drawn with the pen in paper on an ink card: the owner's picks (DESIGN.md), built
--- from rigs/controls.
+-- Ink's controls, drawn with the pen in paper on an ink card: the owner's picks (DESIGN.md).
 --
 --   C.toggle    the ink well: a pen ring that floods with paper when on
 --   C.slider    a pen track, the value a solid tapered stroke with a blot at its end; continuous
@@ -564,7 +563,7 @@ end
 -- field there; it needs no hit area. A click outside the surface's input region (paper drawn by a
 -- shader claims none) lets the compositor take the keyboard away, which wipes the field: a prompt
 -- that must keep a password across stray clicks puts a node with a `background` under the whole
--- panel (rigs/controls-kit/arm). A click on another named control stops typing and keeps the
+-- panel. A click on another named control stops typing and keeps the
 -- buffer; a click on the field goes on.
 function C.password(o)
     local pal, b = o.pal, box_of(o, 360, 66)

@@ -12,7 +12,7 @@
 --                                      Unset (or without numeric lat and lon), no weather
 --
 -- The session (session.lua). These act on the real machine, so they stay off until the owner turns
--- them on live (NOTES.md, "Session: turning it on"); a dry shell ignores them:
+-- them on live; a dry shell ignores them:
 --   lock_screen = true                 the lock screen; any suspend then locks first
 --   polkit = true                      Ink answers polkit's password prompts
 --   idle = true                        dim, lock, suspend after these many seconds without input

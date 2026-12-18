@@ -1,4 +1,4 @@
-// The wallpaper redrawn as ink on paper: rigs/paper's pen v3, the pre-pass route only (prep.py did
+// The wallpaper redrawn as ink on paper: pen v3, the pre-pass route only (prep.py did
 // the levels, the smoothing, the pen lines and the night tone at one texel per screen px), drawn on
 // exactly paper.frag's paper (the same hash, the same params from lib/palette.lua), so where it lays
 // no ink it matches the plain paper under it and fading it in shows only the drawing arriving.

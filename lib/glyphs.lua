@@ -1,6 +1,5 @@
 -- Ink's status glyphs: pen drawings knocked out of the stroke, one family with letters.lua (a 2 px
--- pen, round caps, a 30 px box per glyph sitting on the 43 px stroke's centre line). Ported from
--- rigs/glyphs, with only the owner's picks (DESIGN.md): the pen-drawn battery cell and its level,
+-- pen, round caps, a 30 px box per glyph sitting on the 43 px stroke's centre line). With only the owner's picks (DESIGN.md): the pen-drawn battery cell and its level,
 -- the bolt written in once as charging starts, plug prongs on mains with nothing flowing, low as
 -- the level only, critical in vermilion (and, at 5 % and under, the pen running dry), Wi-Fi off
 -- struck through, on-but-not-connected as the empty fan, the signal tiers, wired, the VPN padlock,
@@ -505,7 +504,7 @@ end
 
 -- On, joined to nothing: the whole fan as an empty outline (the wedge the arcs would fill), no dot
 -- and no arcs, so it cannot pass for tier 1 (the dot under three faint arcs). Against tier 1 in
--- the same pixels it differs 4 to 5 times as much as tier 2 does (rigs/glyphs/NOTES.md).
+-- the same pixels it differs 4 to 5 times as much as tier 2 does.
 local function unjoined(R)
     local a0 = math.rad(WF.a0)
     local r3 = WF.r[3]

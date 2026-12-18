@@ -14,8 +14,7 @@
 -- parameter `_ENV`) and `P.key = value` (with any parameter P) are settings. A key also assigned
 -- inside a block (`if night then ink = ... end`), or in a multiple assignment, is refused: the
 -- window can't know which one wins, so the owner changes it by hand. A key assigned twice at the top
--- has its last assignment rewritten (the one that wins). Pure Lua, no IO: tested with plain lua5.4
--- (rigs/settingswin/luaedit_test.lua).
+-- has its last assignment rewritten (the one that wins). Pure Lua, no IO: testable with plain lua5.4.
 local E = {}
 
 E.NIL = setmetatable({}, { __tostring = function() return "nil" end })

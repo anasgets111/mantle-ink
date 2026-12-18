@@ -163,7 +163,7 @@ end
 -- The lettering cut to a card's ink. A rect that is the body blob's twin (its props and compiled
 -- keyframes, from the same signal, so both start in the same pass), drawn in by RIM px all round,
 -- cuts its children to its rounded box while it moves, and holds a child that runs the opposite
--- translate, so the lettering stays put on screen while the cut grows round it (rigs/clip: colour
+-- translate, so the lettering stays put on screen while the cut grows round it (colour
 -- emoji are cut too). Settled, it cuts nothing: a rounded clip costs an offscreen pass every
 -- repaint. `st` is { p = the body's props, a = its keyframe entry or nil }, or a signal of one.
 -- `id` names its settled signal, one per node.

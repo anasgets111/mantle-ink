@@ -11,7 +11,7 @@
 -- closes. Added here: desktop actions (Right shows an app's, Return opens one), paging, and the
 -- first and last rows.
 --
--- Keys, all heard by the field (rigs/launcher/NOTES.md): Up and Down, Page Up and Page Down, Ctrl+Home
+-- Keys, all heard by the field: Up and Down, Page Up and Page Down, Ctrl+Home
 -- and Ctrl+End (a single-line field keeps plain Home and End for its caret), Right (an app's
 -- actions; Right again or Left hides them), Tab and Shift+Tab, Return, Escape. The rows take the
 -- pointer only (`keys = false`): a named control on the stage would take Tab from the field.
@@ -285,7 +285,7 @@ function M.build(ctx)
             id = "launch-field", focus_target = field, width = w - 92, height = 46, translate = { x = 46, y = 25 },
             font = Lt.SERIF, italic = true, font_size = 31, foreground = Lt.PEN,
             -- The placeholder fades with the palette but snaps between its open and closed alpha
-            -- (rigs/night/field: `placeholder_color` tweens, though the docs' table leaves it out).
+            -- (`placeholder_color` tweens, though the docs' table leaves it out).
             animate = computed({ PLACEHOLDER }, function(e) return { foreground = Pal.FADE, placeholder_color = e } end),
             -- Closed, the placeholder shows the last query in full pen, so the cleared field never
             -- flashes empty while the card dries.

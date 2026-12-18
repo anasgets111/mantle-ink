@@ -4,7 +4,7 @@
 -- gap), Weather, Session (the three gates and the idle timeouts). Dark mode is the
 -- system's colour scheme (scheme.lua), not a key in settings.lua.
 --
--- Saving (NOTES.md, "Settings window"): every change goes into `setwin_pending` (named state,
+-- Saving: every change goes into `setwin_pending` (named state,
 -- so a reload keeps it) and shows at once; a moment later the file is read fresh, only the changed
 -- keys are rewritten in place (lib/luaedit.lua, which keeps every other line and comment), the
 -- result is loaded and run against the old one to prove nothing else moved, and it is written
@@ -572,7 +572,7 @@ function M.build(ctx)
     -- =========================================================================================
     -- 4. Session: the gates and the idle timeouts.
     local P4 = on(4)
-    padd(4, para("These act on this machine: they lock it, take its password prompts and put it to sleep. Turn one on only with the lead, one at a time (NOTES.md, \"Session: turning it on\"). A dry shell ignores them.",
+    padd(4, para("These act on this machine: they lock it, take its password prompts and put it to sleep. Turn one on only with the lead, one at a time. A dry shell ignores them.",
         X0, 104, PW, 17, { role = "verm", h = 72 }))
     local ask = state("setwin_gate_ask", "")
     local GATES = {

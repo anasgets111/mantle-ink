@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The wallpaper's pre-pass (rigs/paper's pen v3), run once per wallpaper and screen size by
+"""The wallpaper's pre-pass (pen v3), run once per wallpaper and screen size by
 paper.lua, as a child process: the renderer only ever decodes its screen-sized output.
 
     python3 -I prep.py SRC W H OUTDIR [--radius R] [--lines F] [--lines-night F] [--min-len N]
@@ -63,7 +63,7 @@ for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
 
 np = Image = ndimage = None  # imported after the cache check (heavy())
 
-VERSION = 24  # rigs/paper's pen v3; the drawing is unchanged
+VERSION = 24  # pen v3; the drawing is unchanged
 KEEP = 8  # results kept in OUTDIR, by last use
 KEY, KEY_N = 0.62, 0.3  # the shader's mean-lightness targets, day and night
 LINE_PX = 1.3  # the pen preset's small Gaussian sigma (the large one is 1.6x)

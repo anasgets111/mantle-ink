@@ -1,6 +1,5 @@
 -- The system marks on the stroke (SCOPE.md's tray, keyboard, privacy, updates, weather and recording),
--- pen drawings in the status glyphs' family (lib/glyphs.lua, its `kit`), from rigs/glyphs' unpicked
--- marks:
+-- pen drawings in the status glyphs' family (lib/glyphs.lua, its `kit`):
 --   tray     a drawer, while the tray has items (tray.lua); vermilion while one needs attention. A
 --            click opens the card listing them (pop "trays")
 --   weather  the sky and the temperature (weather.lua), while the settings name a place

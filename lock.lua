@@ -121,7 +121,7 @@ function M.face(o)
     return rect {
         width = "fill", height = "fill", background = Pal.role(pal, "paper"),
         -- A click anywhere lands here, never outside the input region (which would take the keyboard
-        -- and wipe the field, rigs/controls-kit).
+        -- and wipe the field).
         on_click = function() end,
         children = {
             o.backdrop,

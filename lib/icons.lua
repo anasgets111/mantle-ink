@@ -1,4 +1,4 @@
--- Icons in one ink, by the owner's pick from rigs/icons (DESIGN.md): the theme's `-symbolic` icon
+-- Icons in one ink, by the owner's pick (DESIGN.md): the theme's `-symbolic` icon
 -- when it has one, else the colour icon, both through shaders/oneink.frag ("cut", auto polarity),
 -- which draws a symbolic icon as one flat mark and a colour one as a ring with its glyph.
 --

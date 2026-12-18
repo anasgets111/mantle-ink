@@ -8,16 +8,16 @@
 --   body   the ink's body as it looks on screen: draw a thing that must match the ink in this
 --   pen    lettering and lines drawn on the ink, knocked out of it
 --   verm   warnings only (urgent, critical)
--- Night as rigs/icons measured it: the stroke turns pale on dark paper and the lettering takes the
+-- Night: the stroke turns pale on dark paper and the lettering takes the
 -- night paper's colour.
 --
--- The switch: every colour fades over FADE, together. A shader's `params` snap (rigs/night), so the
+-- The switch: every colour fades over FADE, together. A shader's `params` snap, so the
 -- two shaders take both days' values at once and blend them by `progress` (M.progress), which
 -- tweens in step with the fills on the same entry.
 local M = {}
 
 -- `tint`: what paper.frag mixes its grain, fibres and vignette towards (rgb in 0..1). Day is
--- shaders/paper.frag's own; night is rigs/paper's night form (night paper x 1.9 + 0.08, x 1.6 + 0.06 and
+-- shaders/paper.frag's own; night is the paper's night form (night paper x 1.9 + 0.08, x 1.6 + 0.06 and
 -- x 0.55), so at night the vignette darkens.
 M.DAY = {
     paper = "#f3eee3", fill = "#121118", body = "#262530", pen = "#f3eee3", verm = "#b5452f",

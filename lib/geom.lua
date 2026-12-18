@@ -1,7 +1,7 @@
 -- Where the ink rests for each edge, in frame pixels: the strokes, the pressure swells, the
 -- workspace beads and the drops they drip, the lettering anchors and the exclusive zones. Numbers
 -- come from the HTML draft Ink was designed in (not in this repo; a 1600x900
--- frame) scaled by 1.2, and the beads from rigs/drops (option C); edges that depend on the frame
+-- frame) scaled by 1.2, and the beads (option C); edges that depend on the frame
 -- size are measured from its right or bottom. The shell, the drops and the moves all read this
 -- module, so a blob and its hit area agree.
 local M = {}
@@ -21,7 +21,7 @@ M.MID = M.EDGE + M.TH / 2 -- the bar's and the rail's centre line, from the scre
 M.PRESS = { [2] = { 0.38, 1.04 }, [3] = { 0.62, 1.16 }, [4] = { 0.86, 1.08 } }
 M.SWELLS = { 2, 3, 4 }
 
--- The workspaces as beads in the stroke (rigs/drops, option C). Bead i sits `x0 + i * step` from
+-- The workspaces as beads in the stroke (option C). Bead i sits `x0 + i * step` from
 -- the screen's edge on the bar and the rail (44 px along from the stroke's start), `dock_x0 + i *
 -- step` from the dock's own left end: a
 -- swell `along` x `across` (the stroke's thickness plus 7, so 3.5 px proud on each side), the
@@ -38,7 +38,7 @@ function M.dock_ext(n) return M.BEAD.step * math.max(0, (n or 1) - 1) end
 -- How many beads `edge` can show on a W x H screen: along the bar and the rail to the screen's far
 -- edge, on the dock until it has grown past the screen's left edge. Each gets a hit area, so every
 -- bead on screen takes clicks whatever the count. Past them the stroke runs into the search glyph,
--- the status glyphs and the clock (NOTES.md gives the count per edge where each is met).
+-- the status glyphs and the clock.
 function M.slots(edge, W, H)
     local b = M.BEAD
     if edge == "top" then return math.floor((W - b.x0) / b.step) + 1 end
@@ -109,7 +109,7 @@ end
 -- keep the drops in the stroke at rest); the others are MARGIN. niri adds no gap to a window
 -- maximized to the edges (the owner's windows open so), so the zones are its offsets: 6 px under
 -- the stroke and 11 px off the other edges, the bar's ends on its sides. A plain tile sits niri's
--- `gaps` further in (NOTES.md, "Screen use").
+-- `gaps` further in.
 M.RESERVE = { top = M.EDGE + M.TH + M.CLEAR, left = M.EDGE + M.TH + M.CLEAR, bottom = M.EDGE + M.DOCK_TH + M.CLEAR }
 function M.zones(edge)
     local m = M.MARGIN

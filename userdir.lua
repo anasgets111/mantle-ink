@@ -1,4 +1,4 @@
--- Where the owner's settings live, and how the shell reads them (NOTES.md, "Settings window").
+-- Where the owner's settings live, and how the shell reads them.
 --
 -- `require` searches only the config directory, and the reload watcher follows linked directories,
 -- so the owner's settings come in through a link in the config dir:

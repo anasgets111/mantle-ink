@@ -1,11 +1,11 @@
-// One ink: an `effect.shader` over one icon that redraws it as one colour, the owner's pick from
-// rigs/icons (DESIGN.md): "cut" with auto polarity. The icon is levelled on its own (a 16x16 grid
+// One ink: an `effect.shader` over one icon that redraws it as one colour, the owner's pick
+// (DESIGN.md): "cut" with auto polarity. The icon is levelled on its own (a 16x16 grid
 // of taps gives the luminance range of its opaque pixels), cut at the middle, and its silhouette
 // keeps a `rimw` px rim, so a disc icon becomes a ring with its glyph inside. The end fewer pixels
 // sit at takes the mark, so the drawing is the same by day and by night. An icon whose taps span
 // little luminance (a symbolic icon, a monochrome tray glyph) is one flat full mark. Loops are
 // bounded constants. `mark` by day and `mark_n` by night, blended by u_progress, which the shell
-// tweens with the palette (params snap: rigs/night).
+// tweens with the palette (params snap).
 uniform vec3 mark;
 uniform vec3 mark_n;
 uniform float rimw;

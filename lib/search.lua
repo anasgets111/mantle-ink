@@ -1,7 +1,7 @@
 -- The launcher's search, ported from the owner's launcher (~/.config/mantle/modules/global/
 -- launcher/: apps.lua, calc.lua, currency.lua, web.lua), behaviour only. Pure Lua: no signal, no
 -- capability, no clock but the `now` passed in. `fuzzy` is the engine's global, taken from `_G` when
--- called, so a plain `lua` test can stand one in (rigs/launcher/search_test.lua).
+-- called, so a plain `lua` test can stand one in.
 --
 --   S.index(applications)        the shown entries with their fields lowercased once
 --   S.rank(index, needle, usage, now)   every match, best first: { apps, best }

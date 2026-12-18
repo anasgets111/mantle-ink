@@ -1,6 +1,6 @@
 -- An ink card on a surface of its own, for the prompts that can't live on the stage: the lock screen
 -- (lock.lua) and the polkit prompt (polkit.lua). Each has a secure field, and a secure field
--- silences every `on_key` on its surface (rigs/controls-kit), so neither can share the stage; the
+-- silences every `on_key` on its surface, so neither can share the stage; the
 -- lock covers every output and hides every other surface anyway.
 --
 -- The card is the stage's ink in miniature: rects filled with the ink's fill, blurred, and

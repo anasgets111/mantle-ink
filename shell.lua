@@ -354,8 +354,7 @@ local TIP = Tips.build { edge = REST_EDGE, on_screen = I.edge, W = W, H = H, fil
     end)() }
 for _, node in ipairs(TIP.ink) do blobs[#blobs + 1] = node end
 
--- The ink pass: both days' params, blended by `progress`, which fades with the fills (rigs/night:
--- params snap, `progress` tweens in step).
+-- The ink pass: both days' params, blended by `progress`, which fades with the fills (params snap, `progress` tweens in step).
 local ink = rect {
     id = "ink",
     width = W, height = H, hittable = false,
@@ -364,7 +363,7 @@ local ink = rect {
     children = { rect { id = "goo", width = W, height = H, effect = { blur = BLUR }, children = blobs } },
 }
 -- The collar under it: the dripped drops 2.5 px fatter in paper, the same pass with no lift and no
--- halo, so a drop over a dark window keeps its edge (rigs/drops). Its layer is reused while the
+-- halo, so a drop over a dark window keeps its edge. Its layer is reused while the
 -- drops stay put. Its params are the same by day and night; its colour is the paper's fill.
 local COLLAR_PARAMS = Pal.ink_params({ lift = { 0, 0, 0 }, halo = { 0, 0, 0, 0 }, grain = 0.04 })
 local paper_collar = rect {
@@ -482,7 +481,7 @@ action("world", function()
         error = load_err, rescue = (r and r.is_rescue) and (r.error_log or "rescue") or nil }
 end)
 
--- The stage sits on the top layer: niri draws a fullscreen window over it (rigs/layer), so the ink
+-- The stage sits on the top layer: niri draws a fullscreen window over it, so the ink
 -- steps aside for a fullscreen video by itself; niri reports no fullscreen state to ask about.
 local stage = panel {
     id = "stage",

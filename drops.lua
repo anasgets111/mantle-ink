@@ -1,4 +1,4 @@
--- The workspaces on the stroke (DESIGN.md: option C, then model B on 2026-12-01; rigs/drops).
+-- The workspaces on the stroke (DESIGN.md: option C, then model B on 2026-12-01).
 --
 -- At rest a bead for each workspace with windows, the active one and urgent ones, tucked into the
 -- stroke, and after them a faint ⊕ that goes to the first empty workspace. Pointing at the beads
@@ -14,7 +14,7 @@
 -- while everything is folded.
 --
 -- Every edge gets its own layer (`beads-<edge>`, `marks-<edge>`), keyed lists over `ws.items` in the
--- rigs/list pattern: an item root at the bead's centre with an eased translate, so beads slide when a
+-- An item root at the bead's centre with an eased translate, so beads slide when a
 -- workspace comes or goes or the run unfolds; children that bloom, leave and drip by eased scale, in
 -- item space, so a reorder or a count change never replays them. `live` (a signal) says the beads
 -- are out of the stroke on that edge. An edge move (shell.lua) keeps the beads out of its keyframes:
@@ -175,7 +175,7 @@ function M.ink(edge, o)
 end
 
 -- The paper collar under the drops: the same drops 2.5 px fatter in paper, in a goo pass of its
--- own under the ink, so a drop over a dark window keeps its edge (rigs/drops, B and C).
+-- own under the ink, so a drop over a dark window keeps its edge.
 M.COLLAR = 2.5
 function M.collar(edge, o)
     local W, H, pal = o.W, o.H, o.pal

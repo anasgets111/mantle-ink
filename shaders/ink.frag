@@ -2,7 +2,7 @@
 // alpha is the blurred coverage, its RGB / alpha the ink colour the blobs carry in their fills,
 // so a colour tween on the fills glides through here. No clock. Each param comes by day and by
 // night (`_n`), blended by u_progress (0 day, 1 night), which the shell tweens in step with the
-// fills: params themselves snap (rigs/night).
+// fills: params themselves snap.
 uniform float thr;     // coverage where the edge sits
 uniform float thr_n;
 uniform vec3 lift;    // body minus rim colour: the body reads lighter than the rim

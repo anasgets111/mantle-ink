@@ -7,8 +7,7 @@ owner picked; build nothing else without asking.
 
 - The installed `mantle` (0.17 or later) is the engine. Its source and docs are in the Mantle
   repo, `../../mantle` from here: read them, never edit, build or commit there, never replace the
-  installed binary. When the docs and the binary disagree, the binary wins; write the difference in
-  `NOTES.md`.
+  installed binary. When the docs and the binary disagree, the binary wins; tell the owner.
 - An engine bug gets a line to the owner. Don't file issues.
 - niri only for now, but no compositor hardcoding: read and act through Mantle's capabilities
   (`workspaces`, `windows`, ...). Anything niri-only goes behind one module.
@@ -47,7 +46,7 @@ owner picked; build nothing else without asking.
   compiles no GLSL; read `mantle log` for compile errors.
 - Heavy jobs on at most half the cores (10), ffmpeg included.
 - Commit no image, video or audio files. Fonts are installed system fonts: P052 and JetBrainsMono
-  Nerd Font Mono so far; name any new one in the notes.
+  Nerd Font Mono so far; name any new one in the README.
 - One commit per coherent change, its message saying what and why. Agents working in parallel
   don't commit; the lead reviews and commits.
 

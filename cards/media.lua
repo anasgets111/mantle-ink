@@ -10,7 +10,7 @@
 -- $XDG_CACHE_HOME/ink/art/ (~/.cache/ink/art/), named by a hash of the URL, once per URL. A fetch
 -- writes `NAME.part` and renames it, so a half file is never shown; a reload kills a fetch, and the
 -- next evaluation starts it again. The art is a plain photo in a rounded frame, ringed by the pen
--- (NOTES.md, "Media": why not the one-ink look); `mantle set media_look '"ink"'` shows the
+-- `mantle set media_look '"ink"'` shows the
 -- one-ink drawing instead, for comparison.
 --
 -- Every control goes through Act.run (`media.*`): live, they act on the owner's players.
@@ -213,7 +213,7 @@ function M.build(ctx)
             rect { width = ART, height = ART, translate = { x = 8, y = 8 }, hittable = false, visible = photo_on,
                 children = { pic("media-art-photo") } },
             -- The one-ink drawing of it (shaders/oneink.frag, no rim): a shader layer, so `visible`
-            -- rather than the lettering's fade hides it (NOTES.md, "Watch").
+            -- rather than the lettering's fade hides it.
             rect { width = ART, height = ART, translate = { x = 8, y = 8 }, hittable = false, visible = ink_on,
                 children = { pic("media-art-ink") },
                 effect = { shader = { source = mantle.config_dir .. "/shaders/oneink.frag",

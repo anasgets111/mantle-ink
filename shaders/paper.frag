@@ -2,7 +2,7 @@
 // pixel (the same hash as ink.frag), so nothing swims. The draft's feTurbulence pair (0.8 grain at
 // 7.5 %, a 0.004 x 0.06 fibre field at 5 %) is approximated with value noise. Every param comes by
 // day and by night (`_n`, lib/palette.lua), blended by u_progress (0 day, 1 night), which the shell
-// tweens in step with the ink: params themselves snap (rigs/night).
+// tweens in step with the ink: params themselves snap.
 uniform vec3 paper;
 uniform vec3 paper_n;
 uniform float grain;

@@ -1,6 +1,6 @@
 -- The workspaces as the beads show them (DESIGN.md, 2026-12-01: model B), read from
 -- `mantle.workspaces` and `mantle.windows` (never the compositor directly) and kept in one `shown`
--- state by the reconcile pattern of rigs/list. A removed workspace stays as a leaving entry until its
+-- state by the reconcile pattern. A removed workspace stays as a leaving entry until its
 -- bead has gone back into the stroke, so the lists can play its leave.
 --
 -- The shell's own windows (lib/own.lua: the settings window) are no apps: a workspace holding only
